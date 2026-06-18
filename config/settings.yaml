@@ -6,8 +6,8 @@ parameters:
   # return periods are auto-detected from the RP_* subfolders in flood_maps_dir
 
 paths:
-  boundaries:         "data/raw/gadm41_ECU_2.shp"
-  population_raster:  "data/raw/ecu_pop_2025_CN_100m_R2025A_v1.tif"
-  rwi:                "data/raw/ecu_relative_wealth_index.csv"
+  boundaries:         "data/raw/gadm41_BOL_2.shp"
+  population_raster:  "data/raw/bol_pop_2025_CN_100m_R2025A_v1.tif"
+  #rwi:                "data/raw/bol_relative_wealth_index.csv"
   flood_maps_dir:     "data/raw/Flood"   # expects subfolders RP_10, RP_20, etc.
   output_dir:         "outputs"

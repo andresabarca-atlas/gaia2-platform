@@ -1,5 +1,5 @@
 """
-GAIA 2.0 — Flood Impact Analysis: Ecuador
+GAIA 2.0 — Flood Impact Analysis
 ==========================================
 Computes the Annual Average affected Population (AAP) due to floods at two levels:
   1. Administrative boundaries (ADM2) — for the dashboard
@@ -7,8 +7,8 @@ Computes the Annual Average affected Population (AAP) due to floods at two level
 
 Usage
 -----
-    python run_floods_ecuador.py
-    python run_floods_ecuador.py --config config/settings.yaml
+    python run_floods.py
+    python run_floods.py --config config/settings.yaml
 
 Outputs (written to paths.output_dir in settings.yaml)
 -------
@@ -66,8 +66,8 @@ def main(config_path: str = "config/settings.yaml") -> None:
     # ------------------------------------------------------------------
     # 3. Assign Relative Wealth Index to each point
     # ------------------------------------------------------------------
-    print("[3/5] Assigning Relative Wealth Index (nearest-neighbor)...")
-    pop_points = assign_rwi(pop_points, paths["rwi"])
+    #print("[3/5] Assigning Relative Wealth Index (nearest-neighbor)...")
+    #pop_points = assign_rwi(pop_points, paths["rwi"])
 
     # ------------------------------------------------------------------
     # 4. Sample flood depth at each point for every return period
