@@ -1,3 +1,17 @@
+"""
+GAIA 2.0 — Flood Impact Dashboard (redesign)
+=============================================
+Dark, WSF-inspired interface with three exploration modes:
+
+  1. Bivariate  — 3x3 bivariate choropleth: impact metric (X) crossed with a
+                  socioeconomic variable (Y), classified by terciles.
+  2. Univariate — single-metric choropleth (previous "aggregated" view).
+  3. Points     — disaggregated population point cloud with RWI filtering.
+
+Uses the MapLibre-based `Choroplethmap` / `Scattermap` traces (plotly >= 5.24)
+with the CARTO dark-matter basemap.
+"""
+
 import json
 import math
 import os
@@ -21,12 +35,17 @@ GPKG_PATH = DATA_DIR / "adm2_flood_results.gpkg"
 POINTS_PATH = DATA_DIR / "population_points_flood.csv"
 
 gdf = gpd.read_file(GPKG_PATH)
-gdf["pct_affected"] = gdf["epop_ave"] / gdf["pop_tot"] * 100
+with np.errstate(divide="ignore", invalid="ignore"):
+    gdf["pct_affected"] = np.where(
+        gdf["pop_tot"] > 0, gdf["epop_ave"] / gdf["pop_tot"] * 100, np.nan
+    )
+
 HAS_POVERTY = "epop_poverty" in gdf.columns
+HAS_RWI_AVE = "rwi_ave" in gdf.columns
 
 _GPKG_COLS_NEEDED = [
     "GID_2", "NAME_1", "NAME_2", "pop_tot", "epop_ave", "pct_affected",
-    "POVERTY_RA", "epop_poverty",
+    "POVERTY_RA", "epop_poverty", "rwi_ave",
     "geometry",
 ]
 gdf = gdf[[c for c in _GPKG_COLS_NEEDED if c in gdf.columns]]
@@ -56,17 +75,76 @@ RWI_MAX = math.ceil(df_pts["rwi"].max())
 RWI_PERCENTILES = {p: float(np.percentile(df_pts["rwi"], p)) for p in [5, 10, 25, 50, 75, 95]}
 
 # ---------------------------------------------------------------------------
-# Constants
+# Theme constants (WSF-inspired)
 # ---------------------------------------------------------------------------
 
-COLORSCALES = ["YlOrRd", "Blues", "Viridis", "RdYlGn_r", "Plasma"]
+BG = "#171A1F"           # panel / page background
+FG = "#FFFFFF"           # primary text
+FG_MUTED = "#9AA0A9"     # secondary text
+NODATA_COLOR = "#3A3F46" # cantons without data
+ACCENT = "#64ACBE"
+
+MAP_STYLE = "carto-darkmatter"
 MAP_CENTER = {"lat": -1.83, "lon": -78.18}
 MAP_ZOOM = 6
+
+FONT_STACK = "'Space Grotesk', 'Segoe UI', system-ui, sans-serif"
+
+COLORSCALES = ["Inferno", "Magma", "Viridis", "Cividis", "Turbo"]
+
+# ---------------------------------------------------------------------------
+# Bivariate configuration
+# ---------------------------------------------------------------------------
+
+# 3x3 palettes, listed as index = 3*y_class + x_class
+# (x = impact, left→right = low→high; y = socioeconomic, bottom→top = low→high)
+BIV_PALETTES = {
+    "Blue / Pink": [
+        "#e8e8e8", "#dfb0d6", "#be64ac",
+        "#ace4e4", "#a5add3", "#8c62aa",
+        "#5ac8c8", "#5698b9", "#3b4994",
+    ],
+    "Teal / Red": [
+        "#e8e8e8", "#e4acac", "#c85a5a",
+        "#b0d5df", "#ad9ea5", "#985356",
+        "#64acbe", "#627f8c", "#574249",
+    ],
+    "Purple / Gold": [
+        "#e8e8e8", "#e4d9ac", "#c8b35a",
+        "#cbb8d7", "#c8ada0", "#af8e53",
+        "#9972af", "#976b82", "#804d36",
+    ],
+}
+
+BIV_X_OPTIONS = [
+    {"label": "% affected / year", "value": "pct_affected"},
+    {"label": "Avg. affected population (AAP)", "value": "epop_ave"},
+]
+if HAS_POVERTY:
+    BIV_X_OPTIONS.append({"label": "AAP in poverty", "value": "epop_poverty"})
+
+BIV_Y_OPTIONS = []
+if HAS_POVERTY:
+    BIV_Y_OPTIONS.append({"label": "Poverty rate (%)", "value": "POVERTY_RA"})
+if HAS_RWI_AVE:
+    BIV_Y_OPTIONS.append({"label": "Mean Relative Wealth Index", "value": "rwi_ave"})
+
+HAS_BIVARIATE = len(BIV_Y_OPTIONS) > 0
+
+VAR_LABELS = {
+    "pct_affected": "% affected / yr",
+    "epop_ave": "AAP",
+    "epop_poverty": "AAP in poverty",
+    "POVERTY_RA": "Poverty rate",
+    "rwi_ave": "Mean RWI",
+    "pop_tot": "Total population",
+}
 
 METRIC_LABELS = {
     "epop_ave": "Avg. Affected Pop.",
     "pop_tot": "Total Population",
     "pct_affected": "% Affected",
+    "epop_poverty": "Affected in Poverty",
 }
 
 VIEWPORT_CONFIG = {
@@ -75,6 +153,39 @@ VIEWPORT_CONFIG = {
     "pct_affected": {"col": None,           "label": None},
     "epop_poverty": {"col": "epop_poverty", "label": "people in poverty\naffected/year\nin viewport"},
 }
+
+DETAIL_LABELS = {
+    "NAME_2": "Cantón",
+    "NAME_1": "Province",
+    "pop_tot": "Total population",
+    "epop_ave": "Avg. affected population (AAP)",
+    "pct_affected": "% affected / year",
+    "POVERTY_RA": "Poverty rate (%)",
+    "epop_poverty": "AAP in poverty",
+    "rwi_ave": "Mean RWI",
+}
+
+
+def _tercile_class(series: pd.Series) -> pd.Series:
+    """Classify a series into terciles (0, 1, 2) using percentile ranks.
+
+    Rank-based classification is robust to ties/degenerate distributions.
+    NaN values return NaN (rendered as "no data").
+    """
+    ranks = series.rank(pct=True)
+    classes = np.minimum((ranks * 3).apply(np.ceil) - 1, 2)
+    return classes.clip(lower=0)
+
+
+def _discrete_colorscale(colors: list) -> list:
+    """Build a piecewise-constant plotly colorscale from a list of colors."""
+    n = len(colors)
+    scale = []
+    for i, c in enumerate(colors):
+        scale.append([i / n, c])
+        scale.append([(i + 1) / n, c])
+    return scale
+
 
 # ---------------------------------------------------------------------------
 # Pre-built RWI histogram figure (static — no callback needed)
@@ -92,16 +203,16 @@ def _build_rwi_histogram():
         x_val = RWI_PERCENTILES[p]
         shapes.append(
             dict(type="line", x0=x_val, x1=x_val, y0=0, y1=1,
-                 yref="paper", line=dict(color="#555", width=1, dash="dot"))
+                 yref="paper", line=dict(color=FG_MUTED, width=1, dash="dot"))
         )
         annotations.append(
             dict(x=x_val, y=1, yref="paper", text=label, showarrow=False,
-                 font=dict(size=9, color="#555"), xanchor="center", yanchor="bottom")
+                 font=dict(size=9, color=FG_MUTED), xanchor="center", yanchor="bottom")
         )
 
     fig = go.Figure(
         go.Bar(x=bin_centers, y=counts, width=bar_width,
-               marker_color="#4a90d9", marker_line_width=0)
+               marker_color=ACCENT, marker_line_width=0)
     )
     fig.update_layout(
         height=120,
@@ -118,10 +229,6 @@ def _build_rwi_histogram():
 
 RWI_HISTOGRAM_FIG = _build_rwi_histogram()
 
-# ---------------------------------------------------------------------------
-# RWI slider marks at percentiles
-# ---------------------------------------------------------------------------
-
 RWI_SLIDER_MARKS = {
     round(RWI_PERCENTILES[p], 2): f"P{p}"
     for p in [5, 25, 50, 75, 95]
@@ -133,35 +240,98 @@ RWI_SLIDER_MARKS = {
 
 app = dash.Dash(
     __name__,
-    external_stylesheets=[dbc.themes.FLATLY],
+    title="GAIA — Flood Impact Platform",
+    external_stylesheets=[
+        dbc.themes.DARKLY,
+        "https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap",
+    ],
     suppress_callback_exceptions=True,
 )
 server = app.server
+
+DEFAULT_VIEW = "bivariate" if HAS_BIVARIATE else "aggregated"
 
 # ---------------------------------------------------------------------------
 # Layout helpers
 # ---------------------------------------------------------------------------
 
+def _wsf_toggle(component_id, options, value):
+    """RadioItems styled as WSF-like underlined text toggles."""
+    return dbc.RadioItems(
+        id=component_id,
+        options=options,
+        value=value,
+        inline=True,
+        className="wsf-toggle",
+        inputClassName="wsf-toggle-input",
+        labelClassName="wsf-toggle-label",
+        labelCheckedClassName="wsf-toggle-label-checked",
+    )
+
+
 def _left_panel():
+    view_options = [
+        {"label": "Bivariate", "value": "bivariate", "disabled": not HAS_BIVARIATE},
+        {"label": "Univariate", "value": "aggregated"},
+        {"label": "Points", "value": "disaggregated"},
+    ]
+
     return html.Div(
         className="left-panel",
         children=[
+            html.H1("GAIA 2.0", className="panel-title"),
+            html.P(
+                "Annual average impact of floods on people, weighted by "
+                "socioeconomic characteristics. Pilot: Ecuador.",
+                className="panel-description",
+            ),
+            html.Hr(className="panel-divider"),
+
             html.Div("View", className="panel-section-title"),
-            dbc.RadioItems(
-                id="view-toggle",
-                options=[
-                    {"label": "Aggregated", "value": "aggregated"},
-                    {"label": "Disaggregated", "value": "disaggregated"},
+            _wsf_toggle("view-toggle", view_options, DEFAULT_VIEW),
+
+            # Bivariate controls
+            html.Div(
+                id="bivariate-container",
+                style={} if DEFAULT_VIEW == "bivariate" else {"display": "none"},
+                children=[
+                    html.Hr(className="panel-divider"),
+                    html.Div("Impact (x-axis)", className="panel-section-title"),
+                    dcc.Dropdown(
+                        id="biv-x-dropdown",
+                        options=BIV_X_OPTIONS,
+                        value=BIV_X_OPTIONS[0]["value"],
+                        clearable=False,
+                        className="wsf-dropdown",
+                    ),
+                    html.Div("Socioeconomic (y-axis)", className="panel-section-title"),
+                    dcc.Dropdown(
+                        id="biv-y-dropdown",
+                        options=BIV_Y_OPTIONS,
+                        value=BIV_Y_OPTIONS[0]["value"] if HAS_BIVARIATE else None,
+                        clearable=False,
+                        className="wsf-dropdown",
+                    ),
+                    html.Div("Palette", className="panel-section-title"),
+                    _wsf_toggle(
+                        "biv-palette-toggle",
+                        [{"label": k, "value": k} for k in BIV_PALETTES],
+                        list(BIV_PALETTES)[0],
+                    ),
+                    dbc.FormText(
+                        "Cantons are classified into terciles on each axis "
+                        "(3 × 3 = 9 classes).",
+                        className="panel-footnote",
+                    ),
                 ],
-                value="aggregated",
-                inline=False,
             ),
 
-            # Metric selector — aggregated view only
+            # Univariate (metric) controls
             html.Div(
                 id="metric-selector-container",
+                style={} if DEFAULT_VIEW == "aggregated" else {"display": "none"},
                 children=[
-                    html.Hr(style={"margin": "12px 0"}),
+                    html.Hr(className="panel-divider"),
                     html.Div("Metric", className="panel-section-title"),
                     dbc.RadioItems(
                         id="metric-selector",
@@ -174,30 +344,30 @@ def _left_panel():
                         ],
                         value="epop_ave",
                         inline=False,
+                        className="wsf-radio",
                     ),
                     dbc.FormText(
                         "Poverty data not available for this dataset",
-                        color="secondary",
+                        className="panel-footnote",
                         style={"display": "none" if HAS_POVERTY else "block"},
+                    ),
+                    html.Div("Color Scale", className="panel-section-title"),
+                    dcc.Dropdown(
+                        id="color-dropdown",
+                        options=[{"label": cs, "value": cs} for cs in COLORSCALES],
+                        value="Inferno",
+                        clearable=False,
+                        className="wsf-dropdown",
                     ),
                 ],
             ),
 
-            html.Hr(style={"margin": "12px 0"}),
-            html.Div("Color Scale", className="panel-section-title"),
-            dcc.Dropdown(
-                id="color-dropdown",
-                options=[{"label": cs, "value": cs} for cs in COLORSCALES],
-                value="YlOrRd",
-                clearable=False,
-            ),
-
-            # RWI section — disaggregated view only
+            # RWI section — points view only
             html.Div(
                 id="rwi-section",
                 style={"display": "none"},
                 children=[
-                    html.Hr(style={"margin": "12px 0"}),
+                    html.Hr(className="panel-divider"),
                     html.Div("RWI Filter", className="panel-section-title"),
                     dcc.Graph(
                         id="rwi-histogram",
@@ -233,10 +403,51 @@ def _map_section():
                 id="viewport-counter",
                 className="viewport-counter",
                 children=[
-                    html.Div("—", style={"fontSize": "1.4rem", "fontWeight": "700", "lineHeight": "1.2"}),
-                    html.Div("people", style={"fontSize": "0.75rem", "color": "#555"}),
-                    html.Div("affected/year", style={"fontSize": "0.75rem", "color": "#555"}),
-                    html.Div("in viewport", style={"fontSize": "0.75rem", "color": "#555"}),
+                    html.Div("—", className="viewport-counter-value"),
+                    html.Div("people", className="viewport-counter-label"),
+                    html.Div("affected/year", className="viewport-counter-label"),
+                    html.Div("in viewport", className="viewport-counter-label"),
+                ],
+            ),
+            html.Div(id="biv-legend-container", className="biv-legend-container"),
+        ],
+    )
+
+
+def _bivariate_legend(x_var, y_var, palette_name):
+    """3x3 bivariate legend rendered as a CSS grid (top row = high Y)."""
+    colors = BIV_PALETTES[palette_name]
+    cells = []
+    for y in (2, 1, 0):          # top row first
+        for x in (0, 1, 2):
+            cells.append(
+                html.Div(
+                    className="biv-legend-cell",
+                    style={"backgroundColor": colors[3 * y + x]},
+                )
+            )
+    return html.Div(
+        className="biv-legend",
+        children=[
+            html.Div(
+                className="biv-legend-y-label",
+                children=f"{VAR_LABELS.get(y_var, y_var)} →",
+            ),
+            html.Div(
+                className="biv-legend-body",
+                children=[
+                    html.Div(className="biv-legend-grid", children=cells),
+                    html.Div(
+                        className="biv-legend-x-label",
+                        children=f"{VAR_LABELS.get(x_var, x_var)} →",
+                    ),
+                    html.Div(
+                        className="biv-legend-nodata",
+                        children=[
+                            html.Span(className="biv-legend-nodata-chip"),
+                            html.Span("no data"),
+                        ],
+                    ),
                 ],
             ),
         ],
@@ -251,7 +462,7 @@ def _detail_panel():
             className="detail-panel",
             children=dbc.CardBody([
                 dbc.Row([
-                    dbc.Col(html.H6("Canton Detail", className="mb-0"), width="auto"),
+                    dbc.Col(html.H6("Canton Detail", className="mb-0 detail-title"), width="auto"),
                     dbc.Col(
                         dbc.Button("Close", id="close-detail-btn", color="secondary",
                                    size="sm", className="float-end"),
@@ -275,11 +486,11 @@ app.layout = dbc.Container(
         # Header
         html.Div(
             className="header-bar",
-            children=html.H5(
-                "GAIA — Flood Impact Dashboard | Ecuador",
-                className="mb-0",
-                style={"fontWeight": "600", "letterSpacing": "0.03em"},
-            ),
+            children=[
+                html.Span("GAIA", className="header-wordmark"),
+                html.Span("2.0", className="header-version"),
+                html.Span("Flood Impact — Ecuador", className="header-subtitle"),
+            ],
         ),
 
         # Body: left panel + map side by side
@@ -298,45 +509,115 @@ app.layout = dbc.Container(
 # ---------------------------------------------------------------------------
 
 @app.callback(
+    Output("bivariate-container", "style"),
     Output("metric-selector-container", "style"),
     Output("rwi-section", "style"),
     Input("view-toggle", "value"),
     prevent_initial_call=True,
 )
 def toggle_panel_sections(view):
+    hidden = {"display": "none"}
+    if view == "bivariate":
+        return {}, hidden, hidden
     if view == "aggregated":
-        return {}, {"display": "none"}
-    return {"display": "none"}, {}
+        return hidden, {}, hidden
+    return hidden, hidden, {}
 
 
 # ---------------------------------------------------------------------------
-# Callback 2 — update map figure
+# Callback 2 — update map figure + bivariate legend
 # ---------------------------------------------------------------------------
+
+def _base_layout():
+    return go.Layout(
+        uirevision="constant",
+        margin=dict(l=0, r=0, t=0, b=0),
+        map=dict(style=MAP_STYLE, center=MAP_CENTER, zoom=MAP_ZOOM),
+        paper_bgcolor=BG,
+        font=dict(family=FONT_STACK, color=FG),
+        hoverlabel=dict(
+            bgcolor="#22262D",
+            bordercolor="#3A3F46",
+            font=dict(family=FONT_STACK, color=FG, size=12),
+        ),
+    )
+
+
+def _nodata_trace(mask=None):
+    """Dark-gray base layer for cantons excluded from the active classification."""
+    sub = gdf if mask is None else gdf[mask]
+    return go.Choroplethmap(
+        geojson=GEOJSON,
+        featureidkey="properties.GID_2",
+        locations=sub["GID_2"],
+        z=np.zeros(len(sub)),
+        colorscale=[[0, NODATA_COLOR], [1, NODATA_COLOR]],
+        showscale=False,
+        marker_opacity=0.85,
+        marker_line_width=0.5,
+        marker_line_color=BG,
+        hovertemplate="<b>%{customdata[0]}</b><br>%{customdata[1]}<br>no data<extra></extra>",
+        customdata=sub[["NAME_2", "NAME_1"]].values,
+    )
+
 
 @app.callback(
     Output("main-map", "figure"),
+    Output("biv-legend-container", "children"),
     Input("view-toggle", "value"),
+    Input("biv-x-dropdown", "value"),
+    Input("biv-y-dropdown", "value"),
+    Input("biv-palette-toggle", "value"),
     Input("metric-selector", "value"),
     Input("color-dropdown", "value"),
     Input("rwi-slider", "value"),
     prevent_initial_call=False,
 )
-def update_map(view, metric, colorscale, rwi_range):
-    if metric == "epop_poverty" and not HAS_POVERTY:
-        metric = "epop_ave"
+def update_map(view, biv_x, biv_y, biv_palette, metric, colorscale, rwi_range):
+    layout = _base_layout()
+    legend = []
 
-    layout = go.Layout(
-        uirevision="constant",
-        margin=dict(l=0, r=0, t=0, b=0),
-        mapbox=dict(
-            style="carto-positron",
-            center=MAP_CENTER,
-            zoom=MAP_ZOOM,
-        ),
-        paper_bgcolor="white",
-    )
+    if view == "bivariate" and HAS_BIVARIATE:
+        x_cls = _tercile_class(gdf[biv_x])
+        y_cls = _tercile_class(gdf[biv_y])
+        biv_class = 3 * y_cls + x_cls
+        valid = biv_class.notna()
+
+        colors = BIV_PALETTES[biv_palette]
+        sub = gdf[valid]
+        hover = (
+            "<b>%{customdata[0]}</b><br>"
+            "%{customdata[1]}<br>"
+            f"{VAR_LABELS.get(biv_x, biv_x)}: %{{customdata[2]:,.2f}}<br>"
+            f"{VAR_LABELS.get(biv_y, biv_y)}: %{{customdata[3]:,.2f}}"
+            "<extra></extra>"
+        )
+        traces = []
+        if (~valid).any():
+            traces.append(_nodata_trace(~valid))
+        traces.append(
+            go.Choroplethmap(
+                geojson=GEOJSON,
+                featureidkey="properties.GID_2",
+                locations=sub["GID_2"],
+                z=biv_class[valid],
+                zmin=-0.5,
+                zmax=8.5,
+                colorscale=_discrete_colorscale(colors),
+                showscale=False,
+                marker_opacity=0.85,
+                marker_line_width=0.5,
+                marker_line_color=BG,
+                hovertemplate=hover,
+                customdata=sub[["NAME_2", "NAME_1", biv_x, biv_y]].values,
+            )
+        )
+        legend = _bivariate_legend(biv_x, biv_y, biv_palette)
+        return go.Figure(data=traces, layout=layout), legend
 
     if view == "aggregated":
+        if metric == "epop_poverty" and not HAS_POVERTY:
+            metric = "epop_ave"
         hover = (
             "<b>%{customdata[0]}</b><br>"
             "%{customdata[1]}<br>"
@@ -349,46 +630,57 @@ def update_map(view, metric, colorscale, rwi_range):
             hover += "In poverty: %{customdata[5]:,.0f}<br>"
             customdata_cols.append("epop_poverty")
         hover += "<extra></extra>"
-        trace = go.Choroplethmapbox(
+        trace = go.Choroplethmap(
             geojson=GEOJSON,
             featureidkey="properties.GID_2",
             locations=gdf["GID_2"],
             z=gdf[metric],
             colorscale=colorscale,
-            marker_opacity=0.7,
+            marker_opacity=0.8,
             marker_line_width=0.5,
-            marker_line_color="white",
+            marker_line_color=BG,
             hovertemplate=hover,
             customdata=gdf[customdata_cols].values,
-            colorbar=dict(thickness=14, len=0.5, x=1.0),
-        )
-    else:
-        rwi_min, rwi_max = rwi_range
-        mask = (df_pts["rwi"] >= rwi_min) & (df_pts["rwi"] <= rwi_max)
-        pts = df_pts[mask]
-        hover = (
-            "Avg. affected: %{customdata[0]:.2f}<br>"
-            "RWI: %{customdata[1]:.3f}<br>"
-            "Population: %{customdata[2]:.2f}"
-            "<extra></extra>"
-        )
-        trace = go.Scattermapbox(
-            lat=pts["latitude"],
-            lon=pts["longitude"],
-            mode="markers",
-            marker=dict(
-                size=4,
-                opacity=0.6,
-                color=pts["epop_ave"],
-                colorscale=colorscale,
-                showscale=True,
-                colorbar=dict(thickness=14, len=0.5, x=1.0),
+            colorbar=dict(
+                thickness=12, len=0.4, x=0.99, xanchor="right",
+                bgcolor="rgba(23,26,31,0.8)",
+                tickfont=dict(color=FG_MUTED, size=10),
+                outlinewidth=0,
             ),
-            hovertemplate=hover,
-            customdata=pts[["epop_ave", "rwi", "population"]].values,
         )
+        return go.Figure(data=[trace], layout=layout), legend
 
-    return go.Figure(data=[trace], layout=layout)
+    # Points (disaggregated)
+    rwi_min, rwi_max = rwi_range
+    mask = (df_pts["rwi"] >= rwi_min) & (df_pts["rwi"] <= rwi_max)
+    pts = df_pts[mask]
+    hover = (
+        "Avg. affected: %{customdata[0]:.2f}<br>"
+        "RWI: %{customdata[1]:.3f}<br>"
+        "Population: %{customdata[2]:.2f}"
+        "<extra></extra>"
+    )
+    trace = go.Scattermap(
+        lat=pts["latitude"],
+        lon=pts["longitude"],
+        mode="markers",
+        marker=dict(
+            size=4,
+            opacity=0.6,
+            color=pts["epop_ave"],
+            colorscale=colorscale,
+            showscale=True,
+            colorbar=dict(
+                thickness=12, len=0.4, x=0.99, xanchor="right",
+                bgcolor="rgba(23,26,31,0.8)",
+                tickfont=dict(color=FG_MUTED, size=10),
+                outlinewidth=0,
+            ),
+        ),
+        hovertemplate=hover,
+        customdata=pts[["epop_ave", "rwi", "population"]].values,
+    )
+    return go.Figure(data=[trace], layout=layout), legend
 
 
 # ---------------------------------------------------------------------------
@@ -404,23 +696,30 @@ def update_map(view, metric, colorscale, rwi_range):
     prevent_initial_call=True,
 )
 def update_viewport_counter(relayout_data, view, selected_metric, rwi_range):
-    # Aggregated: inactive metric (pct_affected) — show muted dash
-    if view == "aggregated":
+    # Bivariate view behaves like the AAP metric
+    if view == "bivariate":
+        cfg = VIEWPORT_CONFIG["epop_ave"]
+    elif view == "aggregated":
         cfg = VIEWPORT_CONFIG.get(selected_metric, VIEWPORT_CONFIG["epop_ave"])
         if cfg["col"] is None or cfg["col"] not in gdf.columns:
-            return [html.Div("—", style={"fontSize": "1.4rem", "fontWeight": "700",
-                                         "lineHeight": "1.2", "color": "#adb5bd"})]
+            return [html.Div("—", className="viewport-counter-value muted")]
+    else:
+        cfg = VIEWPORT_CONFIG["epop_ave"]
 
     total = None
+    derived = None
+    if relayout_data:
+        # MapLibre traces report "map._derived"; legacy mapbox used "mapbox._derived"
+        derived = relayout_data.get("map._derived") or relayout_data.get("mapbox._derived")
 
-    if relayout_data and "mapbox._derived" in relayout_data:
-        coords = relayout_data["mapbox._derived"]["coordinates"]
+    if derived:
+        coords = derived["coordinates"]
         lon_min = min(c[0] for c in coords)
         lon_max = max(c[0] for c in coords)
         lat_min = min(c[1] for c in coords)
         lat_max = max(c[1] for c in coords)
 
-        if view == "aggregated":
+        if view in ("aggregated", "bivariate"):
             mask = (
                 (gdf["centroid_lon"] >= lon_min) & (gdf["centroid_lon"] <= lon_max) &
                 (gdf["centroid_lat"] >= lat_min) & (gdf["centroid_lat"] <= lat_max)
@@ -436,11 +735,14 @@ def update_viewport_counter(relayout_data, view, selected_metric, rwi_range):
             total = df_pts.loc[mask, "epop_ave"].sum()
 
     value_text = f"{total:,.0f}" if total is not None else "—"
-    label_lines = cfg["label"].split("\n") if view == "aggregated" else ["people affected/year", "in viewport"]
+    if view in ("aggregated", "bivariate"):
+        label_lines = cfg["label"].split("\n")
+    else:
+        label_lines = ["people affected/year", "in viewport"]
 
     return [
-        html.Div(value_text, style={"fontSize": "1.4rem", "fontWeight": "700", "lineHeight": "1.2"}),
-        *[html.Div(line, style={"fontSize": "0.75rem", "color": "#555"}) for line in label_lines],
+        html.Div(value_text, className="viewport-counter-value"),
+        *[html.Div(line, className="viewport-counter-label") for line in label_lines],
     ]
 
 
@@ -456,7 +758,7 @@ def update_viewport_counter(relayout_data, view, selected_metric, rwi_range):
     prevent_initial_call=True,
 )
 def show_detail(click_data, view):
-    if click_data is None or view != "aggregated":
+    if click_data is None or view == "disaggregated":
         return False, []
 
     point = click_data["points"][0]
@@ -469,18 +771,18 @@ def show_detail(click_data, view):
         return False, []
 
     row = row.iloc[0]
-    display_cols = [c for c in gdf.columns if c != "geometry"]
-
     rows = []
-    for col in display_cols:
+    for col, label in DETAIL_LABELS.items():
+        if col not in gdf.columns:
+            continue
         val = row[col]
         if isinstance(val, float):
-            formatted = f"{val:,.2f}"
+            formatted = "—" if pd.isna(val) else f"{val:,.2f}"
         elif isinstance(val, (int, np.integer)):
             formatted = f"{val:,}"
         else:
             formatted = str(val)
-        rows.append(html.Tr([html.Td(col, style={"fontWeight": "500"}), html.Td(formatted)]))
+        rows.append(html.Tr([html.Td(label, style={"fontWeight": "500"}), html.Td(formatted)]))
 
     table = dbc.Table(
         [html.Thead(html.Tr([html.Th("Field"), html.Th("Value")])),

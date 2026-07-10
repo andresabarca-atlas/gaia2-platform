@@ -127,6 +127,8 @@ def aggregate_to_boundaries(
       - pop_tot      : total population within the boundary
       - epop_{rp}    : exposed population at each return period
       - epop_ave     : Annual Average affected Population (AAP)
+      - rwi_ave      : population-weighted mean Relative Wealth Index
+                       (only if the points carry an 'rwi' column)
 
     Parameters
     ----------
@@ -158,6 +160,14 @@ def aggregate_to_boundaries(
     exp_sums = joined.groupby(joined.index_right)[exp_cols].sum().rename(columns=rename_map)
     result = result.join(exp_sums).fillna({c: 0.0 for c in rename_map.values()})
 
+    # Population-weighted mean RWI per boundary (socioeconomic axis for
+    # bivariate mapping). Only computed if the points carry an 'rwi' column.
+    if "rwi" in joined.columns:
+        weighted = joined.assign(_rwi_x_pop=joined["rwi"] * joined["population"])
+        grouped = weighted.groupby(weighted.index_right)
+        rwi_ave = grouped["_rwi_x_pop"].sum() / grouped["population"].sum()
+        result = result.join(rwi_ave.rename("rwi_ave"))
+
     # Annual average (vectorized)
     poes = 1.0 / np.array(return_periods, dtype=float)
     ep_cols = [f"epop_{rp}" for rp in return_periods]
@@ -187,19 +197,4 @@ def detect_return_periods(flood_maps_dir: str) -> list:
             rps.append(int(m.group(1)))
     if not rps:
         raise ValueError(
-            f"No RP_* subfolders found in: {flood_maps_dir}\n"
-            f"Expected folders named RP_10, RP_20, etc."
-        )
-    return sorted(rps)
-
-
-def _find_raster(flood_maps_dir: str, rp: int) -> str:
-    """Locate the .tif file inside the RP_{rp} subfolder."""
-    folder = os.path.join(flood_maps_dir, f"RP_{rp}")
-    for fname in os.listdir(folder):
-        if fname.endswith(".tif"):
-            return os.path.join(folder, fname)
-    raise FileNotFoundError(
-        f"No .tif raster found for RP={rp} in: {folder}\n"
-        f"Expected a subfolder named 'RP_{rp}' containing exactly one .tif file."
-    )
+            f"No RP_* subfolders foun

@@ -1,58 +1,391 @@
-/* Header */
-.header-bar {
-    background-color: #1a2744;
-    color: white;
-    padding: 0 20px;
-    height: 60px;
-    display: flex;
-    align-items: center;
+/* ==========================================================================
+   GAIA 2.0 — WSF-inspired dark theme
+   Palette: bg #171A1F · text #FFFFFF · muted #9AA0A9 · accent #64ACBE
+   Typography: Space Grotesk (substitute for WSF's PP Mori)
+   ========================================================================== */
+
+:root {
+    --bg: #171A1F;
+    --bg-raised: #1E2229;
+    --bg-overlay: rgba(23, 26, 31, 0.92);
+    --border: #2E3238;
+    --fg: #FFFFFF;
+    --fg-muted: #9AA0A9;
+    --accent: #64ACBE;
+    --font: 'Space Grotesk', 'Segoe UI', system-ui, sans-serif;
 }
 
-/* Left panel */
+html, body {
+    background-color: var(--bg);
+    color: var(--fg);
+    font-family: var(--font);
+}
+
+/* --- Header ------------------------------------------------------------- */
+
+.header-bar {
+    background-color: var(--bg);
+    border-bottom: 1px solid var(--border);
+    color: var(--fg);
+    padding: 0 24px;
+    height: 60px;
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+}
+
+.header-wordmark {
+    font-size: 1.5rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    align-self: center;
+}
+
+.header-version {
+    font-size: 0.9rem;
+    font-weight: 400;
+    color: var(--fg-muted);
+    align-self: center;
+}
+
+.header-subtitle {
+    margin-left: auto;
+    align-self: center;
+    font-size: 0.8rem;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.16em;
+    color: var(--fg-muted);
+}
+
+/* --- Left panel ---------------------------------------------------------- */
+
 .left-panel {
-    width: 280px;
-    min-width: 280px;
-    background-color: #f8f9fa;
-    border-right: 1px solid #dee2e6;
-    padding: 16px;
+    width: 320px;
+    min-width: 320px;
+    background-color: var(--bg);
+    border-right: 1px solid var(--border);
+    padding: 24px 20px;
     overflow-y: auto;
     height: calc(100vh - 60px);
 }
 
-/* Map container */
+.panel-title {
+    font-size: 1.7rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    margin-bottom: 10px;
+    color: var(--fg);
+}
+
+.panel-description {
+    font-size: 0.85rem;
+    line-height: 1.5;
+    color: var(--fg-muted);
+    margin-bottom: 16px;
+}
+
+.panel-divider {
+    border-color: var(--border);
+    opacity: 1;
+    margin: 16px 0;
+}
+
+.panel-section-title {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.14em;
+    color: var(--fg);
+    margin-top: 18px;
+    margin-bottom: 10px;
+}
+
+.panel-footnote {
+    display: block;
+    font-size: 0.72rem;
+    color: var(--fg-muted) !important;
+    margin-top: 10px;
+}
+
+/* --- WSF-style underlined text toggles ----------------------------------- */
+
+.wsf-toggle .form-check {
+    display: inline-block;
+    margin-right: 18px;
+    padding-left: 0;
+}
+
+.wsf-toggle-input {
+    display: none;
+}
+
+.wsf-toggle-label {
+    font-size: 0.82rem;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--fg-muted);
+    cursor: pointer;
+    padding-bottom: 3px;
+    border-bottom: 1px solid transparent;
+    transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.wsf-toggle-label:hover {
+    color: var(--fg);
+}
+
+.wsf-toggle-label-checked {
+    color: var(--fg);
+    border-bottom: 1px solid var(--fg);
+}
+
+.wsf-toggle .form-check-input:disabled + .form-check-label {
+    color: #4A4F57;
+    cursor: not-allowed;
+    text-decoration: line-through;
+}
+
+/* --- Standard radio list (univariate metrics) ---------------------------- */
+
+.wsf-radio .form-check-label {
+    font-size: 0.85rem;
+    color: var(--fg-muted);
+    cursor: pointer;
+}
+
+.wsf-radio .form-check-input {
+    background-color: var(--bg-raised);
+    border-color: var(--border);
+}
+
+.wsf-radio .form-check-input:checked {
+    background-color: var(--accent);
+    border-color: var(--accent);
+}
+
+.wsf-radio .form-check-input:checked + .form-check-label {
+    color: var(--fg);
+}
+
+/* --- Dropdowns (dcc.Dropdown / React-Select v1) --------------------------- */
+
+.wsf-dropdown .Select-control {
+    background-color: var(--bg-raised);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--fg);
+}
+
+.wsf-dropdown .Select-value-label,
+.wsf-dropdown .Select-placeholder {
+    color: var(--fg) !important;
+    font-size: 0.85rem;
+}
+
+.wsf-dropdown .Select-menu-outer {
+    background-color: var(--bg-raised);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--fg);
+    font-size: 0.85rem;
+    z-index: 2000;
+}
+
+.wsf-dropdown .Select-option {
+    background-color: var(--bg-raised);
+    color: var(--fg-muted);
+}
+
+.wsf-dropdown .Select-option.is-focused {
+    background-color: var(--border);
+    color: var(--fg);
+}
+
+.wsf-dropdown .Select-option.is-selected {
+    background-color: var(--bg);
+    color: var(--fg);
+}
+
+.wsf-dropdown .Select-arrow {
+    border-top-color: var(--fg-muted);
+}
+
+.wsf-dropdown.is-focused:not(.is-open) > .Select-control {
+    border-color: var(--accent);
+    box-shadow: none;
+}
+
+/* --- Range slider (rc-slider) --------------------------------------------- */
+
+.rc-slider-rail {
+    background-color: var(--border);
+}
+
+.rc-slider-track {
+    background-color: var(--accent);
+}
+
+.rc-slider-handle {
+    background-color: var(--fg);
+    border-color: var(--fg);
+}
+
+.rc-slider-mark-text {
+    color: var(--fg-muted);
+    font-size: 0.65rem;
+}
+
+/* --- Map container --------------------------------------------------------- */
+
 .map-container {
     position: relative;
     flex: 1;
+    background-color: var(--bg);
 }
 
-/* Viewport counter overlay */
+/* --- Viewport counter overlay ---------------------------------------------- */
+
 .viewport-counter {
     position: absolute;
-    top: 12px;
-    right: 12px;
+    top: 14px;
+    right: 14px;
     z-index: 1000;
-    background: white;
-    border-radius: 8px;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.15);
-    padding: 12px 16px;
+    background: var(--bg-overlay);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 18px;
     text-align: center;
-    min-width: 160px;
+    min-width: 170px;
+    pointer-events: none;
+    backdrop-filter: blur(4px);
+}
+
+.viewport-counter-value {
+    font-size: 1.4rem;
+    font-weight: 700;
+    line-height: 1.2;
+    color: var(--fg);
+}
+
+.viewport-counter-value.muted {
+    color: #4A4F57;
+}
+
+.viewport-counter-label {
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--fg-muted);
+}
+
+/* --- Bivariate legend -------------------------------------------------------- */
+
+.biv-legend-container {
+    position: absolute;
+    bottom: 26px;
+    left: 14px;
+    z-index: 1000;
     pointer-events: none;
 }
 
-/* Detail panel */
-.detail-panel {
-    border-top: 1px solid #dee2e6;
-    background-color: #fff;
+.biv-legend {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+    background: var(--bg-overlay);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px;
+    backdrop-filter: blur(4px);
 }
 
-/* Section dividers in left panel */
-.panel-section-title {
-    font-size: 0.75rem;
-    font-weight: 600;
+.biv-legend-y-label {
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+    font-size: 0.68rem;
+    font-weight: 500;
     text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: #6c757d;
-    margin-top: 16px;
-    margin-bottom: 8px;
+    letter-spacing: 0.1em;
+    color: var(--fg-muted);
+    margin-bottom: 34px;
+}
+
+.biv-legend-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 26px);
+    grid-template-rows: repeat(3, 26px);
+    gap: 2px;
+}
+
+.biv-legend-cell {
+    width: 26px;
+    height: 26px;
+    border-radius: 2px;
+}
+
+.biv-legend-x-label {
+    font-size: 0.68rem;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--fg-muted);
+    margin-top: 6px;
+}
+
+.biv-legend-nodata {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 6px;
+    font-size: 0.65rem;
+    color: var(--fg-muted);
+}
+
+.biv-legend-nodata-chip {
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    border-radius: 2px;
+    background-color: #3A3F46;
+}
+
+/* --- Detail panel -------------------------------------------------------------- */
+
+.detail-panel {
+    border-top: 1px solid var(--border);
+    background-color: var(--bg-raised);
+    color: var(--fg);
+}
+
+.detail-title {
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    font-size: 0.8rem;
+    font-weight: 700;
+}
+
+.detail-panel .table {
+    color: var(--fg);
+    --bs-table-bg: transparent;
+    --bs-table-border-color: var(--border);
+    --bs-table-hover-color: var(--fg);
+    --bs-table-hover-bg: rgba(255, 255, 255, 0.04);
+    font-size: 0.82rem;
+}
+
+/* --- Scrollbars ------------------------------------------------------------------ */
+
+.left-panel::-webkit-scrollbar {
+    width: 8px;
+}
+
+.left-panel::-webkit-scrollbar-track {
+    background: var(--bg);
+}
+
+.left-panel::-webkit-scrollbar-thumb {
+    background: var(--border);
+    border-radius: 4px;
 }
