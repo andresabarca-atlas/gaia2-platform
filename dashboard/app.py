@@ -1,12 +1,13 @@
 """
 GAIA 2.0 — Flood Impact Dashboard (redesign)
 =============================================
-Dark, WSF-inspired interface with three exploration modes:
+Dark, WSF-inspired interface.
 
-  1. Bivariate  — 3x3 bivariate choropleth: impact metric (X) crossed with a
-                  socioeconomic variable (Y), classified by terciles.
-  2. Univariate — single-metric choropleth (previous "aggregated" view).
-  3. Points     — disaggregated population point cloud with RWI filtering.
+View hierarchy:
+  - Aggregated (canton choropleths)
+      - Bivariate  : 3x3 tercile choropleth — impact (X) x socioeconomic (Y)
+      - Univariate : single-metric choropleth
+  - Disaggregated (population point cloud with RWI filtering)
 
 Uses the MapLibre-based `Choroplethmap` / `Scattermap` traces (plotly >= 5.24)
 with the CARTO dark-matter basemap.
@@ -90,7 +91,23 @@ MAP_ZOOM = 6
 
 FONT_STACK = "'Space Grotesk', 'Segoe UI', system-ui, sans-serif"
 
-COLORSCALES = ["Inferno", "Magma", "Viridis", "Cividis", "Turbo"]
+# WSF's default tracker palette: black → dark red → red → orange → yellow
+WSF_HOT = [
+    [0.00, "#0a0000"],
+    [0.20, "#660000"],
+    [0.45, "#cc1a00"],
+    [0.70, "#f07d00"],
+    [1.00, "#ffd400"],
+]
+
+COLORSCALES = ["WSF Hot", "Inferno", "Magma", "Viridis", "Cividis", "Turbo"]
+CUSTOM_SCALES = {"WSF Hot": WSF_HOT}
+
+
+def _resolve_scale(name):
+    """Map a colorscale dropdown value to a plotly-compatible colorscale."""
+    return CUSTOM_SCALES.get(name, name)
+
 
 # ---------------------------------------------------------------------------
 # Bivariate configuration
@@ -138,13 +155,6 @@ VAR_LABELS = {
     "POVERTY_RA": "Poverty rate",
     "rwi_ave": "Mean RWI",
     "pop_tot": "Total population",
-}
-
-METRIC_LABELS = {
-    "epop_ave": "Avg. Affected Pop.",
-    "pop_tot": "Total Population",
-    "pct_affected": "% Affected",
-    "epop_poverty": "Affected in Poverty",
 }
 
 VIEWPORT_CONFIG = {
@@ -249,7 +259,8 @@ app = dash.Dash(
 )
 server = app.server
 
-DEFAULT_VIEW = "bivariate" if HAS_BIVARIATE else "aggregated"
+DEFAULT_VIEW = "aggregated"
+DEFAULT_MODE = "bivariate" if HAS_BIVARIATE else "univariate"
 
 # ---------------------------------------------------------------------------
 # Layout helpers
@@ -270,13 +281,8 @@ def _wsf_toggle(component_id, options, value):
 
 
 def _left_panel():
-    view_options = [
-        {"label": "Bivariate", "value": "bivariate", "disabled": not HAS_BIVARIATE},
-        {"label": "Univariate", "value": "aggregated"},
-        {"label": "Points", "value": "disaggregated"},
-    ]
-
     return html.Div(
+        id="left-panel",
         className="left-panel",
         children=[
             html.H1("GAIA 2.0", className="panel-title"),
@@ -288,12 +294,36 @@ def _left_panel():
             html.Hr(className="panel-divider"),
 
             html.Div("View", className="panel-section-title"),
-            _wsf_toggle("view-toggle", view_options, DEFAULT_VIEW),
+            _wsf_toggle(
+                "view-toggle",
+                [
+                    {"label": "Aggregated", "value": "aggregated"},
+                    {"label": "Disaggregated", "value": "disaggregated"},
+                ],
+                DEFAULT_VIEW,
+            ),
+
+            # Aggregated mode selector (bivariate / univariate)
+            html.Div(
+                id="mode-section",
+                children=[
+                    html.Div("Mode", className="panel-section-title"),
+                    _wsf_toggle(
+                        "agg-mode-toggle",
+                        [
+                            {"label": "Bivariate", "value": "bivariate",
+                             "disabled": not HAS_BIVARIATE},
+                            {"label": "Univariate", "value": "univariate"},
+                        ],
+                        DEFAULT_MODE,
+                    ),
+                ],
+            ),
 
             # Bivariate controls
             html.Div(
                 id="bivariate-container",
-                style={} if DEFAULT_VIEW == "bivariate" else {"display": "none"},
+                style={} if DEFAULT_MODE == "bivariate" else {"display": "none"},
                 children=[
                     html.Hr(className="panel-divider"),
                     html.Div("Impact (x-axis)", className="panel-section-title"),
@@ -329,7 +359,7 @@ def _left_panel():
             # Univariate (metric) controls
             html.Div(
                 id="metric-selector-container",
-                style={} if DEFAULT_VIEW == "aggregated" else {"display": "none"},
+                style={"display": "none"} if DEFAULT_MODE == "bivariate" else {},
                 children=[
                     html.Hr(className="panel-divider"),
                     html.Div("Metric", className="panel-section-title"),
@@ -351,18 +381,26 @@ def _left_panel():
                         className="panel-footnote",
                         style={"display": "none" if HAS_POVERTY else "block"},
                     ),
+                ],
+            ),
+
+            # Color scale — univariate and disaggregated views
+            html.Div(
+                id="colorscale-section",
+                style={"display": "none"} if DEFAULT_MODE == "bivariate" else {},
+                children=[
                     html.Div("Color Scale", className="panel-section-title"),
                     dcc.Dropdown(
                         id="color-dropdown",
                         options=[{"label": cs, "value": cs} for cs in COLORSCALES],
-                        value="Inferno",
+                        value="WSF Hot",
                         clearable=False,
                         className="wsf-dropdown",
                     ),
                 ],
             ),
 
-            # RWI section — points view only
+            # RWI section — disaggregated view only
             html.Div(
                 id="rwi-section",
                 style={"display": "none"},
@@ -396,8 +434,14 @@ def _map_section():
         children=[
             dcc.Graph(
                 id="main-map",
-                config={"scrollZoom": True, "displayModeBar": False},
+                config={"scrollZoom": True, "displayModeBar": False, "responsive": True},
                 style={"height": "calc(100vh - 60px)"},
+            ),
+            html.Button(
+                "◀",
+                id="panel-toggle-btn",
+                className="panel-collapse-btn",
+                title="Hide / show control panel",
             ),
             html.Div(
                 id="viewport-counter",
@@ -495,7 +539,7 @@ app.layout = dbc.Container(
 
         # Body: left panel + map side by side
         html.Div(
-            style={"display": "flex", "height": "calc(100vh - 60px)"},
+            style={"display": "flex", "height": "calc(100vh - 60px)", "overflow": "hidden"},
             children=[_left_panel(), _map_section()],
         ),
 
@@ -509,23 +553,45 @@ app.layout = dbc.Container(
 # ---------------------------------------------------------------------------
 
 @app.callback(
+    Output("mode-section", "style"),
     Output("bivariate-container", "style"),
     Output("metric-selector-container", "style"),
+    Output("colorscale-section", "style"),
     Output("rwi-section", "style"),
     Input("view-toggle", "value"),
+    Input("agg-mode-toggle", "value"),
     prevent_initial_call=True,
 )
-def toggle_panel_sections(view):
+def toggle_panel_sections(view, mode):
     hidden = {"display": "none"}
-    if view == "bivariate":
-        return {}, hidden, hidden
+    shown = {}
     if view == "aggregated":
-        return hidden, {}, hidden
-    return hidden, hidden, {}
+        if mode == "bivariate" and HAS_BIVARIATE:
+            return shown, shown, hidden, hidden, hidden
+        return shown, hidden, shown, shown, hidden
+    # disaggregated
+    return hidden, hidden, hidden, shown, shown
 
 
 # ---------------------------------------------------------------------------
-# Callback 2 — update map figure + bivariate legend
+# Callback 2 — collapse / expand the left panel
+# ---------------------------------------------------------------------------
+
+@app.callback(
+    Output("left-panel", "className"),
+    Output("panel-toggle-btn", "children"),
+    Input("panel-toggle-btn", "n_clicks"),
+    prevent_initial_call=True,
+)
+def toggle_left_panel(n_clicks):
+    collapsed = bool(n_clicks) and n_clicks % 2 == 1
+    if collapsed:
+        return "left-panel collapsed", "▶"
+    return "left-panel", "◀"
+
+
+# ---------------------------------------------------------------------------
+# Callback 3 — update map figure + bivariate legend
 # ---------------------------------------------------------------------------
 
 def _base_layout():
@@ -565,6 +631,7 @@ def _nodata_trace(mask=None):
     Output("main-map", "figure"),
     Output("biv-legend-container", "children"),
     Input("view-toggle", "value"),
+    Input("agg-mode-toggle", "value"),
     Input("biv-x-dropdown", "value"),
     Input("biv-y-dropdown", "value"),
     Input("biv-palette-toggle", "value"),
@@ -573,11 +640,12 @@ def _nodata_trace(mask=None):
     Input("rwi-slider", "value"),
     prevent_initial_call=False,
 )
-def update_map(view, biv_x, biv_y, biv_palette, metric, colorscale, rwi_range):
+def update_map(view, mode, biv_x, biv_y, biv_palette, metric, colorscale, rwi_range):
     layout = _base_layout()
     legend = []
+    scale = _resolve_scale(colorscale)
 
-    if view == "bivariate" and HAS_BIVARIATE:
+    if view == "aggregated" and mode == "bivariate" and HAS_BIVARIATE:
         x_cls = _tercile_class(gdf[biv_x])
         y_cls = _tercile_class(gdf[biv_y])
         biv_class = 3 * y_cls + x_cls
@@ -635,7 +703,7 @@ def update_map(view, biv_x, biv_y, biv_palette, metric, colorscale, rwi_range):
             featureidkey="properties.GID_2",
             locations=gdf["GID_2"],
             z=gdf[metric],
-            colorscale=colorscale,
+            colorscale=scale,
             marker_opacity=0.8,
             marker_line_width=0.5,
             marker_line_color=BG,
@@ -650,7 +718,7 @@ def update_map(view, biv_x, biv_y, biv_palette, metric, colorscale, rwi_range):
         )
         return go.Figure(data=[trace], layout=layout), legend
 
-    # Points (disaggregated)
+    # Disaggregated (points)
     rwi_min, rwi_max = rwi_range
     mask = (df_pts["rwi"] >= rwi_min) & (df_pts["rwi"] <= rwi_max)
     pts = df_pts[mask]
@@ -668,7 +736,7 @@ def update_map(view, biv_x, biv_y, biv_palette, metric, colorscale, rwi_range):
             size=4,
             opacity=0.6,
             color=pts["epop_ave"],
-            colorscale=colorscale,
+            colorscale=scale,
             showscale=True,
             colorbar=dict(
                 thickness=12, len=0.4, x=0.99, xanchor="right",
@@ -684,20 +752,20 @@ def update_map(view, biv_x, biv_y, biv_palette, metric, colorscale, rwi_range):
 
 
 # ---------------------------------------------------------------------------
-# Callback 3 — viewport counter
+# Callback 4 — viewport counter
 # ---------------------------------------------------------------------------
 
 @app.callback(
     Output("viewport-counter", "children"),
     Input("main-map", "relayoutData"),
     Input("view-toggle", "value"),
+    Input("agg-mode-toggle", "value"),
     Input("metric-selector", "value"),
     Input("rwi-slider", "value"),
     prevent_initial_call=True,
 )
-def update_viewport_counter(relayout_data, view, selected_metric, rwi_range):
-    # Bivariate view behaves like the AAP metric
-    if view == "bivariate":
+def update_viewport_counter(relayout_data, view, mode, selected_metric, rwi_range):
+    if view == "aggregated" and mode == "bivariate":
         cfg = VIEWPORT_CONFIG["epop_ave"]
     elif view == "aggregated":
         cfg = VIEWPORT_CONFIG.get(selected_metric, VIEWPORT_CONFIG["epop_ave"])
@@ -719,7 +787,7 @@ def update_viewport_counter(relayout_data, view, selected_metric, rwi_range):
         lat_min = min(c[1] for c in coords)
         lat_max = max(c[1] for c in coords)
 
-        if view in ("aggregated", "bivariate"):
+        if view == "aggregated":
             mask = (
                 (gdf["centroid_lon"] >= lon_min) & (gdf["centroid_lon"] <= lon_max) &
                 (gdf["centroid_lat"] >= lat_min) & (gdf["centroid_lat"] <= lat_max)
@@ -735,7 +803,7 @@ def update_viewport_counter(relayout_data, view, selected_metric, rwi_range):
             total = df_pts.loc[mask, "epop_ave"].sum()
 
     value_text = f"{total:,.0f}" if total is not None else "—"
-    if view in ("aggregated", "bivariate"):
+    if view == "aggregated":
         label_lines = cfg["label"].split("\n")
     else:
         label_lines = ["people affected/year", "in viewport"]
@@ -747,7 +815,7 @@ def update_viewport_counter(relayout_data, view, selected_metric, rwi_range):
 
 
 # ---------------------------------------------------------------------------
-# Callback 4 — show detail panel on canton click
+# Callback 5 — show detail panel on canton click
 # ---------------------------------------------------------------------------
 
 @app.callback(
@@ -758,7 +826,7 @@ def update_viewport_counter(relayout_data, view, selected_metric, rwi_range):
     prevent_initial_call=True,
 )
 def show_detail(click_data, view):
-    if click_data is None or view == "disaggregated":
+    if click_data is None or view != "aggregated":
         return False, []
 
     point = click_data["points"][0]
@@ -793,7 +861,7 @@ def show_detail(click_data, view):
 
 
 # ---------------------------------------------------------------------------
-# Callback 5 — close detail panel
+# Callback 6 — close detail panel
 # ---------------------------------------------------------------------------
 
 @app.callback(

@@ -9,11 +9,12 @@ theme on the CARTO dark-matter basemap (MapLibre traces, plotly >= 5.24).
 
 | View | Description |
 |------|-------------|
-| **Bivariate** | 3×3 bivariate choropleth crossing an impact metric (X: % affected/yr, AAP, or AAP in poverty) with a socioeconomic variable (Y: poverty rate or mean RWI). Cantons are classified into terciles on each axis via percentile ranks; a 3×3 legend is overlaid on the map. Palette selectable (Blue/Pink, Teal/Red, Purple/Gold — Joshua Stevens schemes). Cantons missing data render as dark gray "no data". |
-| **Univariate** | Single-metric choropleth (total population, affected population, % affected, affected in poverty) with selectable sequential color scale. |
-| **Points** | Disaggregated population point cloud (~372K points) with RWI histogram + range filter. |
+| **Aggregated · Bivariate** | 3×3 bivariate choropleth crossing an impact metric (X: % affected/yr, AAP, or AAP in poverty) with a socioeconomic variable (Y: poverty rate or mean RWI). Cantons are classified into terciles on each axis via percentile ranks; a 3×3 legend is overlaid on the map. Palette selectable (Blue/Pink, Teal/Red, Purple/Gold — Joshua Stevens schemes). Cantons missing data render as dark gray "no data". |
+| **Aggregated · Univariate** | Single-metric choropleth (total population, affected population, % affected, affected in poverty) with selectable sequential color scale (default: **WSF Hot**, the black→red→yellow palette of the WSF map viewer). |
+| **Disaggregated** | Population point cloud (~372K points) with RWI histogram + range filter and the same selectable color scales. |
 
-All views share the viewport population counter and (except Points) the
+The left control panel can be collapsed/expanded with the round arrow button on
+the map (WSF-style). All views share the viewport population counter and (except Points) the
 click-to-detail canton panel.
 
 > The **Mean RWI** Y-axis option appears only when the outputs were generated with a

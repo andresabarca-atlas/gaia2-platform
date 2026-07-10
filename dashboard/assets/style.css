@@ -63,6 +63,8 @@ html, body {
 .left-panel {
     width: 320px;
     min-width: 320px;
+    margin-left: 0;
+    transition: margin-left 0.25s ease;
     background-color: var(--bg);
     border-right: 1px solid var(--border);
     padding: 24px 20px;
@@ -169,8 +171,65 @@ html, body {
     color: var(--fg);
 }
 
-/* --- Dropdowns (dcc.Dropdown / React-Select v1) --------------------------- */
+/* --- Dropdowns -------------------------------------------------------------
+   Dash >= 3 renders dcc.Dropdown with .dash-dropdown-* classes;
+   older Dash 2.x used React-Select v1 (.Select-*). Both are styled. */
 
+/* Dash 3/4 dropdown */
+.wsf-dropdown .dash-dropdown-trigger,
+.wsf-dropdown.dash-dropdown,
+.wsf-dropdown .dash-dropdown-wrapper {
+    background-color: var(--bg-raised);
+    border-color: var(--border);
+    border-radius: 8px;
+    color: var(--fg);
+    font-size: 0.85rem;
+}
+
+.wsf-dropdown .dash-dropdown-value,
+.wsf-dropdown .dash-dropdown-value-item {
+    color: var(--fg) !important;
+}
+
+.wsf-dropdown .dash-dropdown-value.dash-dropdown-placeholder {
+    color: var(--fg-muted) !important;
+}
+
+.wsf-dropdown .dash-dropdown-trigger-icon,
+.wsf-dropdown .dash-dropdown-clear {
+    color: var(--fg-muted);
+}
+
+.wsf-dropdown .dash-dropdown-search {
+    background-color: transparent;
+    color: var(--fg);
+}
+
+/* Options menu may be portaled outside .wsf-dropdown — style globally */
+.dash-dropdown-content,
+.dash-dropdown-options {
+    background-color: var(--bg-raised);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--fg);
+    font-size: 0.85rem;
+    z-index: 2000;
+}
+
+.dash-dropdown-option {
+    background-color: var(--bg-raised);
+    color: var(--fg-muted);
+}
+
+.dash-dropdown-option:hover,
+.dash-dropdown-option:focus,
+.dash-dropdown-option[aria-selected="true"],
+.dash-dropdown-option.selected {
+    background-color: var(--border);
+    color: var(--fg);
+}
+
+/* Legacy Dash 2.x (React-Select v1) */
 .wsf-dropdown .Select-control {
     background-color: var(--bg-raised);
     border: 1px solid var(--border);
@@ -210,11 +269,6 @@ html, body {
 
 .wsf-dropdown .Select-arrow {
     border-top-color: var(--fg-muted);
-}
-
-.wsf-dropdown.is-focused:not(.is-open) > .Select-control {
-    border-color: var(--accent);
-    box-shadow: none;
 }
 
 /* --- Range slider (rc-slider) --------------------------------------------- */
@@ -388,4 +442,32 @@ html, body {
 .left-panel::-webkit-scrollbar-thumb {
     background: var(--border);
     border-radius: 4px;
+}
+
+/* --- Collapsible left panel ------------------------------------------------ */
+
+.left-panel.collapsed {
+    margin-left: -320px;
+}
+
+.panel-collapse-btn {
+    position: absolute;
+    top: 14px;
+    left: 14px;
+    z-index: 1001;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: var(--bg-overlay);
+    border: 1px solid var(--border);
+    color: var(--fg);
+    font-size: 0.7rem;
+    line-height: 1;
+    cursor: pointer;
+    backdrop-filter: blur(4px);
+    transition: background 0.15s ease;
+}
+
+.panel-collapse-btn:hover {
+    background: var(--border);
 }
