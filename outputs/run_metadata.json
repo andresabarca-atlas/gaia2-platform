@@ -1,0 +1,87 @@
+{
+  "generated_at": "2026-09-04T21:07:59+00:00",
+  "project": {
+    "name": "Peru",
+    "hazard": "Flood"
+  },
+  "admin_level": 2,
+  "boundary_layer": "ADM_ADM_2",
+  "id_column": "GID_2",
+  "name_column": "NAME_2",
+  "parent_name_column": "NAME_1",
+  "unit_count": 195,
+  "return_periods": [
+    10,
+    20,
+    50,
+    75,
+    100,
+    200,
+    500
+  ],
+  "flood_threshold_m": 0.1,
+  "optional_layers": {
+    "rwi": true,
+    "poverty": true,
+    "social_registry": true
+  },
+  "socioeconomic": {
+    "poverty": {
+      "source": "data/raw/Poverty_data/per_pov_2.shp",
+      "source_field": "POVERTY__1",
+      "label": "Poverty rate",
+      "units_with_data": 194,
+      "columns": [
+        "poverty_rate",
+        "pop_poverty",
+        "epop_poverty"
+      ]
+    },
+    "social_registry": {
+      "source": "data/raw/Registros_sociales/per_rs_2.shp",
+      "source_field": "RS_PERSONA / POP_TOT",
+      "label": "Social registry coverage",
+      "units_with_data": 195,
+      "columns": [
+        "rs_coverage",
+        "pop_registered",
+        "epop_registered"
+      ]
+    }
+  },
+  "totals": {
+    "population": 33939750.91580037,
+    "epop_ave": 174532.02704646354,
+    "share_affected_pct": 0.5142407423067198,
+    "exposed_points": 502161
+  },
+  "columns": [
+    "GID_2",
+    "NAME_2",
+    "NAME_1",
+    "GID_0",
+    "COUNTRY",
+    "TYPE_2",
+    "ENGTYPE_2",
+    "pop_tot",
+    "epop_10",
+    "epop_20",
+    "epop_50",
+    "epop_75",
+    "epop_100",
+    "epop_200",
+    "epop_500",
+    "rwi_ave",
+    "epop_ave",
+    "poverty_rate",
+    "pop_poverty",
+    "epop_poverty",
+    "rs_coverage",
+    "pop_registered",
+    "epop_registered"
+  ],
+  "outputs": {
+    "results": "adm_flood_results.gpkg",
+    "points": "population_points_flood.csv"
+  }
+}

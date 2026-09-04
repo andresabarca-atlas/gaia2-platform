@@ -12,204 +12,340 @@ where E is the exposed population at each return period and AEP_max corresponds
 to the longest return period (lowest frequency event).
 """
 
+from __future__ import annotations
+
 import os
+import re
+from pathlib import Path
+
 import numpy as np
-import geopandas as gpd
+import pandas as pd
 import rasterio
+from rasterio.windows import Window
+
+from methodology.common.exposure import _reproject
+
+# Folder names carrying a return period: RP10, RP_10, rp-10 …
+RETURN_PERIOD_PATTERN = re.compile(r"^RP[\s_\-]?(\d{1,4})$", re.IGNORECASE)
+
+# Return periods outside this range are rejected as folder-naming mistakes.
+MIN_RETURN_PERIOD = 1
+MAX_RETURN_PERIOD = 1000
+
+# numpy renamed trapz to trapezoid in 2.0.
+_trapezoid = getattr(np, "trapezoid", None) or np.trapz
+
+
+class FloodDataError(ValueError):
+    """Raised when the flood hazard folder cannot be interpreted."""
+
+
+# ---------------------------------------------------------------------------
+# Discovery of the return-period rasters
+# ---------------------------------------------------------------------------
+
+def parse_return_period(folder_name: str):
+    """
+    Extract the return period encoded in a folder name.
+
+    Both ``RPxx`` and ``RP_xx`` are accepted (as are ``rp-xx`` and ``RP xx``),
+    where ``xx`` is a return period between 1 and 1000 years. Returns None when
+    the name does not encode a return period.
+    """
+    match = RETURN_PERIOD_PATTERN.match(folder_name.strip())
+    if not match:
+        return None
+    value = int(match.group(1))
+    if not MIN_RETURN_PERIOD <= value <= MAX_RETURN_PERIOD:
+        return None
+    return value
+
+
+def discover_flood_rasters(flood_maps_dir) -> dict:
+    """
+    Map every return period found under ``flood_maps_dir`` to its raster file.
+
+    Each return-period subfolder must contain exactly one GeoTIFF. Sidecar
+    files written by GIS software (``.tfw``, ``.aux.xml``, ``.ovr``, ``.xml``)
+    are ignored.
+
+    Returns
+    -------
+    dict — ``{return_period: Path}``, ordered by ascending return period.
+    """
+    root = Path(flood_maps_dir)
+    if not root.is_dir():
+        raise FloodDataError(f"Flood maps directory not found: {root}")
+
+    rasters, ignored = {}, []
+    for entry in sorted(os.listdir(root)):
+        folder = root / entry
+        if not folder.is_dir():
+            continue
+        return_period = parse_return_period(entry)
+        if return_period is None:
+            ignored.append(entry)
+            continue
+        if return_period in rasters:
+            raise FloodDataError(
+                f"Return period {return_period} is defined by more than one folder "
+                f"in {root} (for example '{entry}'). Keep a single folder per "
+                f"return period."
+            )
+        rasters[return_period] = _find_raster(folder, return_period)
+
+    if len(rasters) < 2:
+        raise FloodDataError(
+            f"Found {len(rasters)} return-period folder(s) in {root}; at least 2 are "
+            f"required to integrate the exposure curve."
+            + (f" Ignored folders: {', '.join(ignored)}." if ignored else "")
+            + " Expected folders named RP10 / RP_10, RP100 / RP_100, and so on."
+        )
+
+    return {rp: rasters[rp] for rp in sorted(rasters)}
+
+
+def detect_return_periods(flood_maps_dir) -> list:
+    """Return the sorted list of return periods available under ``flood_maps_dir``."""
+    return list(discover_flood_rasters(flood_maps_dir))
+
+
+def _find_raster(folder: Path, return_period: int) -> Path:
+    """Locate the single GeoTIFF inside a return-period folder."""
+    tifs = [
+        f for f in sorted(folder.iterdir())
+        if f.suffix.lower() in (".tif", ".tiff") and f.is_file()
+    ]
+    if not tifs:
+        raise FloodDataError(
+            f"No GeoTIFF found for RP={return_period} in {folder}. "
+            f"The folder must contain exactly one .tif file."
+        )
+    if len(tifs) > 1:
+        raise FloodDataError(
+            f"{len(tifs)} GeoTIFFs found for RP={return_period} in {folder} "
+            f"({', '.join(f.name for f in tifs)}). Keep exactly one."
+        )
+    return tifs[0]
+
+
+# ---------------------------------------------------------------------------
+# Exposure sampling
+# ---------------------------------------------------------------------------
+
+def _pixel_indices(points, src, points_crs):
+    """Clamp point coordinates onto the raster grid, returning row/col arrays."""
+    x, y = _reproject(
+        points["longitude"].to_numpy(),
+        points["latitude"].to_numpy(),
+        points_crs or "EPSG:4326",
+        src.crs,
+    )
+    rows, cols = rasterio.transform.rowcol(src.transform, x, y)
+    rows = np.clip(np.asarray(rows, dtype=np.intp), 0, src.height - 1)
+    cols = np.clip(np.asarray(cols, dtype=np.intp), 0, src.width - 1)
+    return rows, cols
+
+
+def _sample_depths(raster_path, rows_sorted, cols_sorted, order, chunk_rows):
+    """
+    Read one raster in horizontal stripes and return the depth at every point.
+
+    Points are pre-sorted by raster row so each stripe is a contiguous slice —
+    the raster is never held in memory as a whole, which matters because
+    national flood grids are frequently above 1 GB per return period.
+    """
+    depths_sorted = np.zeros(rows_sorted.size, dtype=np.float32)
+
+    with rasterio.open(raster_path) as src:
+        nodata = src.nodata
+        for row_start in range(0, src.height, chunk_rows):
+            row_stop = min(row_start + chunk_rows, src.height)
+            lo, hi = np.searchsorted(rows_sorted, (row_start, row_stop))
+            if lo == hi:
+                continue
+            block = src.read(
+                1, window=Window(0, row_start, src.width, row_stop - row_start)
+            )
+            values = block[rows_sorted[lo:hi] - row_start, cols_sorted[lo:hi]]
+            if nodata is not None:
+                values = np.where(values == nodata, 0.0, values)
+            depths_sorted[lo:hi] = values
+
+    depths = np.empty_like(depths_sorted)
+    depths[order] = depths_sorted
+    return depths
 
 
 def sample_flood_exposure(
-    population_points: gpd.GeoDataFrame,
-    flood_maps_dir: str,
-    return_periods: list,
+    points: pd.DataFrame,
+    flood_rasters: dict,
     threshold: float = 0.1,
-) -> gpd.GeoDataFrame:
+    points_crs=None,
+    chunk_rows: int = 2048,
+) -> pd.DataFrame:
     """
-    For each return period, sample flood depth at each population point.
-    Points with depth > threshold are considered exposed.
+    For each return period, sample flood depth at every population point.
+    Points with depth greater than ``threshold`` are considered exposed.
 
     Parameters
     ----------
-    population_points : GeoDataFrame
-        Must have a 'population' column and point geometry.
-    flood_maps_dir : str
-        Directory containing subfolders RP_10, RP_20, ..., each with a .tif raster.
-    return_periods : list of int
-        Return periods to process (e.g. [10, 20, 50, 75, 100, 200, 500]).
+    points : DataFrame
+        Must have ``population``, ``longitude`` and ``latitude`` columns.
+    flood_rasters : dict
+        ``{return_period: raster_path}``, as returned by
+        :func:`discover_flood_rasters`.
     threshold : float
-        Minimum flood depth (m) to consider a point as exposed. Default: 0.1.
+        Minimum flood depth (m) for a point to count as exposed.
+    points_crs : optional
+        CRS of the point coordinates (defaults to EPSG:4326).
+    chunk_rows : int
+        Raster rows read per stripe.
 
     Returns
     -------
-    GeoDataFrame — population_points with added columns 'exposed_{rp}' for each RP.
-        Value is the population count if exposed, 0 otherwise.
+    DataFrame — ``points`` with an ``exposed_{rp}`` column per return period,
+    holding the population count where exposed and 0 elsewhere.
     """
-    points = population_points.copy()
+    result = points.copy()
+    population = result["population"].to_numpy(dtype=np.float32)
 
-    # Extract coordinates and population as numpy arrays once — avoids 3.5M Python geometry iterations
-    xs = points.geometry.x.to_numpy()
-    ys = points.geometry.y.to_numpy()
-    pop = points["population"].to_numpy()
+    grid_key = None
+    order = rows_sorted = cols_sorted = None
 
-    rows = cols = None
-
-    for rp in return_periods:
-        raster_path = _find_raster(flood_maps_dir, rp)
+    for return_period, raster_path in flood_rasters.items():
         with rasterio.open(raster_path) as src:
-            if rows is None:
-                # All RP rasters share the same grid — compute pixel indices once and reuse
-                rows, cols = rasterio.transform.rowcol(src.transform, xs, ys)
-                rows = np.clip(np.asarray(rows, dtype=np.intp), 0, src.height - 1)
-                cols = np.clip(np.asarray(cols, dtype=np.intp), 0, src.width - 1)
-            data = src.read(1)  # read full band into memory
-            nodata = src.nodata
+            key = (src.transform.to_gdal(), src.height, src.width, str(src.crs))
+            if key != grid_key:
+                # Return-period rasters normally share one grid; indices are
+                # recomputed only when a raster departs from it.
+                rows, cols = _pixel_indices(result, src, points_crs)
+                order = np.argsort(rows, kind="stable")
+                rows_sorted, cols_sorted = rows[order], cols[order]
+                grid_key = key
 
-        depths = data[rows, cols].astype(float)
-        if nodata is not None:
-            depths[depths == nodata] = 0.0
+        depths = _sample_depths(
+            raster_path, rows_sorted, cols_sorted, order, chunk_rows
+        )
+        result[f"exposed_{return_period}"] = np.where(
+            depths > threshold, population, np.float32(0.0)
+        )
 
-        points[f"exposed_{rp}"] = np.where(depths > threshold, pop, 0.0)
+    return result
 
-    return points
+
+# ---------------------------------------------------------------------------
+# Annual average affected population
+# ---------------------------------------------------------------------------
+
+def _annual_average(values: np.ndarray, return_periods) -> np.ndarray:
+    """Trapezoidal integration of an exposure curve over exceedance probability."""
+    poes = 1.0 / np.asarray(return_periods, dtype=float)
+    return poes[-1] * values[:, -1] - _trapezoid(values, poes, axis=1)
 
 
 def calculate_annual_average(
-    gdf: gpd.GeoDataFrame,
-    return_periods: list,
+    df: pd.DataFrame,
+    return_periods,
     exposed_col_prefix: str = "exposed_",
     output_col: str = "epop_ave",
-) -> gpd.GeoDataFrame:
+) -> pd.DataFrame:
     """
-    Compute Annual Average affected Population (AAP) via vectorized
-    trapezoidal integration over exceedance probabilities.
-
-    This is a fully vectorized replacement for the row-wise .apply() approach,
-    significantly faster on large datasets.
+    Compute the Annual Average affected Population (AAP) by vectorised
+    trapezoidal integration over annual exceedance probabilities.
 
     Parameters
     ----------
-    gdf : GeoDataFrame
-        Must contain columns '{exposed_col_prefix}{rp}' for each rp in return_periods.
+    df : DataFrame
+        Must contain ``{exposed_col_prefix}{rp}`` for every return period.
     return_periods : list of int
-        Must be sorted in ascending order (shortest to longest RP).
+        Sorted ascending (shortest to longest return period).
     exposed_col_prefix : str
-        Prefix of the exposure columns. Default: 'exposed_'.
+        Prefix of the exposure columns.
     output_col : str
-        Name of the output AAP column. Default: 'epop_ave'.
+        Name of the output AAP column.
 
     Returns
     -------
-    GeoDataFrame with added '{output_col}' column.
+    DataFrame with the added ``{output_col}`` column.
     """
-    poes = 1.0 / np.array(return_periods, dtype=float)  # annual exceedance probabilities
+    return_periods = list(return_periods)
     cols = [f"{exposed_col_prefix}{rp}" for rp in return_periods]
+    values = df[cols].fillna(0.0).to_numpy(dtype=np.float64)
 
-    # Shape: (n_rows, n_return_periods)
-    vals = gdf[cols].fillna(0.0).to_numpy()
-
-    # Vectorized trapezoidal integration across return periods (axis=1)
-    aap = poes[-1] * vals[:, -1] - np.trapezoid(vals, poes, axis=1)
-
-    result = gdf.copy()
-    result[output_col] = aap
+    result = df.copy()
+    result[output_col] = _annual_average(values, return_periods).astype(np.float32)
     return result
 
+
+# ---------------------------------------------------------------------------
+# Aggregation to administrative units
+# ---------------------------------------------------------------------------
 
 def aggregate_to_boundaries(
-    population_points: gpd.GeoDataFrame,
-    boundaries: gpd.GeoDataFrame,
-    return_periods: list,
-) -> gpd.GeoDataFrame:
+    points: pd.DataFrame,
+    boundary_index: np.ndarray,
+    boundaries,
+    return_periods,
+):
     """
-    Aggregate point-level flood exposure to administrative boundary polygons.
+    Aggregate point-level flood exposure to administrative units.
+
+    Aggregation is a weighted bin count over the pre-computed boundary index
+    (see :func:`methodology.common.exposure.assign_boundary_index`), so no
+    spatial join is materialised for what can be millions of points.
 
     Produces one row per boundary with:
-      - pop_tot      : total population within the boundary
-      - epop_{rp}    : exposed population at each return period
-      - epop_ave     : Annual Average affected Population (AAP)
-      - rwi_ave      : population-weighted mean Relative Wealth Index
-                       (only if the points carry an 'rwi' column)
+      - ``pop_tot``    total population within the unit
+      - ``epop_{rp}``  exposed population at each return period
+      - ``epop_ave``   Annual Average affected Population (AAP)
+      - ``rwi_ave``    population-weighted mean Relative Wealth Index
+                       (only when the points carry an ``rwi`` column)
 
     Parameters
     ----------
-    population_points : GeoDataFrame
-        Must have 'population' and 'exposed_{rp}' columns for each RP.
+    points : DataFrame
+        Must have ``population`` and ``exposed_{rp}`` columns.
+    boundary_index : ndarray
+        Positional boundary index per point, ``-1`` for points outside.
     boundaries : GeoDataFrame
-        Administrative boundary polygons.
+        Administrative units, indexed 0..n-1.
     return_periods : list of int
 
     Returns
     -------
-    GeoDataFrame — boundaries with added exposure columns.
+    GeoDataFrame — ``boundaries`` with the exposure columns added.
     """
-    joined = gpd.sjoin(population_points, boundaries, how="inner", predicate="within")
+    return_periods = list(return_periods)
+    n_units = len(boundaries)
+    inside = boundary_index >= 0
+    bins = boundary_index[inside]
+
+    def total(values):
+        return np.bincount(
+            bins, weights=np.asarray(values)[inside], minlength=n_units
+        )[:n_units]
 
     result = boundaries.copy()
+    result["pop_tot"] = total(points["population"].to_numpy(dtype=np.float64))
 
-    # Total population
-    pop_sum = (
-        joined.groupby(joined.index_right)["population"]
-        .sum()
-        .rename("pop_tot")
-    )
-    result = result.join(pop_sum).fillna({"pop_tot": 0.0})
+    for return_period in return_periods:
+        result[f"epop_{return_period}"] = total(
+            points[f"exposed_{return_period}"].to_numpy(dtype=np.float64)
+        )
 
-    # Exposed population per return period — single groupby over all columns at once
-    exp_cols = [f"exposed_{rp}" for rp in return_periods]
-    rename_map = {f"exposed_{rp}": f"epop_{rp}" for rp in return_periods}
-    exp_sums = joined.groupby(joined.index_right)[exp_cols].sum().rename(columns=rename_map)
-    result = result.join(exp_sums).fillna({c: 0.0 for c in rename_map.values()})
+    # Population-weighted mean RWI — the socioeconomic axis of the bivariate map.
+    if "rwi" in points.columns:
+        rwi = points["rwi"].to_numpy(dtype=np.float64)
+        weights = np.where(np.isnan(rwi), 0.0, points["population"].to_numpy(np.float64))
+        weighted = total(np.nan_to_num(rwi) * weights)
+        denominator = total(weights)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            result["rwi_ave"] = np.where(
+                denominator > 0, weighted / denominator, np.nan
+            )
 
-    # Population-weighted mean RWI per boundary (socioeconomic axis for
-    # bivariate mapping). Only computed if the points carry an 'rwi' column.
-    if "rwi" in joined.columns:
-        weighted = joined.assign(_rwi_x_pop=joined["rwi"] * joined["population"])
-        grouped = weighted.groupby(weighted.index_right)
-        rwi_ave = grouped["_rwi_x_pop"].sum() / grouped["population"].sum()
-        result = result.join(rwi_ave.rename("rwi_ave"))
-
-    # Annual average (vectorized)
-    poes = 1.0 / np.array(return_periods, dtype=float)
-    ep_cols = [f"epop_{rp}" for rp in return_periods]
-    vals = result[ep_cols].fillna(0.0).to_numpy()
-    result["epop_ave"] = poes[-1] * vals[:, -1] - np.trapezoid(vals, poes, axis=1)
+    exposure = result[[f"epop_{rp}" for rp in return_periods]].to_numpy(dtype=np.float64)
+    result["epop_ave"] = _annual_average(exposure, return_periods)
 
     return result
-
-
-# ---------------------------------------------------------------------------
-# Internal helpers
-# ---------------------------------------------------------------------------
-
-def detect_return_periods(flood_maps_dir: str) -> list:
-    """
-    Scan flood_maps_dir for subfolders named RP_{n} and return the sorted list
-    of integer return periods found.
-
-    Raises ValueError if no valid RP_* folders are found.
-    """
-    import re
-    pattern = re.compile(r"^RP_(\d+)$")
-    rps = []
-    for name in os.listdir(flood_maps_dir):
-        m = pattern.match(name)
-        if m and os.path.isdir(os.path.join(flood_maps_dir, name)):
-            rps.append(int(m.group(1)))
-    if not rps:
-        raise ValueError(
-            f"No RP_* subfolders found in: {flood_maps_dir}\n"
-            f"Expected folders named RP_10, RP_20, etc."
-        )
-    return sorted(rps)
-
-
-def _find_raster(flood_maps_dir: str, rp: int) -> str:
-    """Locate the .tif file inside the RP_{rp} subfolder."""
-    folder = os.path.join(flood_maps_dir, f"RP_{rp}")
-    for fname in os.listdir(folder):
-        if fname.endswith(".tif"):
-            return os.path.join(folder, fname)
-    raise FileNotFoundError(
-        f"No .tif raster found for RP={rp} in: {folder}\n"
-        f"Expected a subfolder named 'RP_{rp}' containing exactly one .tif file."
-    )

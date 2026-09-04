@@ -1,25 +1,47 @@
-# GAIA Flood Impact Dashboard
+# GAIA 2.0 — Flood Impact Dashboard
 
-Interactive dashboard for exploring GAIA flood impact results for Ecuador (pilot).
-Built with Plotly Dash and deployed on Render.com. The interface uses a dark,
-[World Settlement Footprint](https://www.worldsettlementfootprint.com/map)-inspired
-theme on the CARTO dark-matter basemap (MapLibre traces, plotly >= 5.24).
+Interactive dashboard for exploring GAIA flood impact results, built with Plotly Dash and
+deployed on Render.com.
+
+## Visual identity
+
+The interface follows the **IDB Group Brand Guidelines** (June 2026):
+
+| Element | Treatment |
+|---------|-----------|
+| Typography | Inter throughout — Black for headings, Semibold for controls and labels, Regular for body copy; 120% leading on headings, 140% on body; flush left |
+| Surfaces | White and Black-4 `#EBEDF7`; the control panel is a Black-4 surface, cards and the map chrome are white |
+| Lead colour | IDB Group Blue `#005CFF` — active controls, buttons, links and the viewport counter |
+| Data visualisation | Sequential scales built from the secondary blue ramp (`#CFE1FF → #005CFF`) and the gray ramp, as the guidelines require. Never the IDB Group gradient behind a map or chart |
+| Logo | The official primary lockup, placed in the top-left corner at 26 px (above the 20 px minimum), reproduced from the official artwork and never redrawn |
+| Basemap | CARTO Positron — a light basemap keeps the choropleth on a white ground |
+
+The gradient is reserved for the logo symbol. Semantic red, yellow and green are not used as
+backgrounds anywhere in the interface.
 
 ## Views
 
 | View | Description |
 |------|-------------|
-| **Aggregated · Bivariate** | 3×3 bivariate choropleth crossing an impact metric (X: % affected/yr, AAP, or AAP in poverty) with a socioeconomic variable (Y: poverty rate or mean RWI). Cantons are classified into terciles on each axis via percentile ranks; a 3×3 legend is overlaid on the map. Palette selectable (Blue/Pink, Teal/Red, Purple/Gold — Joshua Stevens schemes). Cantons missing data render as dark gray "no data". |
-| **Aggregated · Univariate** | Single-metric choropleth (total population, affected population, % affected, affected in poverty) with selectable sequential color scale (default: **WSF Hot**, the black→red→yellow palette of the WSF map viewer). |
-| **Disaggregated** | Population point cloud (~372K points) with RWI histogram + range filter and the same selectable color scales. |
+| **Aggregated · Bivariate** | 3×3 bivariate choropleth crossing an impact metric (X: % affected/yr, AAP, AAP in poverty, AAP registered) with a socioeconomic variable (Y: poverty rate, **registration rate**, or mean RWI). Units are classified into terciles on each axis by percentile rank; a 3×3 legend sits over the map. Two palette orientations decide which axis IDB Blue carries — and therefore which one the map emphasises. Units missing data render as neutral gray "no data". |
+| **Aggregated · Univariate** | Single-metric choropleth. Selectable metrics: total population, affected population (AAP), % affected, affected in poverty, **total population in poverty**, **affected registered** and **total population registered** — every one that the run produced. Selectable sequential scale (IDB Blue, Blue to black, Neutral gray). |
+| **Disaggregated** | Population point cloud with an RWI histogram and range filter, sharing the same colour scales. |
 
-The left control panel can be collapsed/expanded with the round arrow button on
-the map (WSF-style). All views share the viewport population counter and (except Points) the
-click-to-detail canton panel.
+The left control panel collapses with the round button on the map. All views share the
+viewport counter; the aggregated views also have the click-to-detail panel.
 
-> The **Mean RWI** Y-axis option appears only when the outputs were generated with a
-> pipeline version that exports `rwi_ave` (see `methodology/floods/impact.py`).
-> With older outputs the bivariate view degrades gracefully to poverty-only.
+## What the dashboard adapts to
+
+Everything shown is driven by `outputs/run_metadata.json`. Nothing is specific to a country:
+
+- The title and header take the study area and hazard from the run metadata.
+- Administrative units are labelled with their own designation from the boundary data
+  ("Province", "District", "Cantón"), at whatever level the run used.
+- The map centres and zooms to fit the data, rather than to a fixed coordinate.
+- Metrics whose optional input was absent from the run are **not listed** — no disabled
+  controls, no empty maps. A short note in the panel says which layer was missing.
+- With no RWI in the run, the wealth filter and the mean-RWI axis disappear and every other
+  view works unchanged.
 
 ## Running locally
 
@@ -29,29 +51,28 @@ pip install -r requirements.txt
 python app.py
 ```
 
-Then open `http://127.0.0.1:8050` in your browser.
+Then open `http://127.0.0.1:8050`.
 
-> **Data files required.** Both output files must exist at `outputs/` in the repository
-> root (one level above `dashboard/`). They are tracked with **Git LFS** — run
-> `git lfs pull` after cloning to download them before starting the app.
+> **Data files required.** `adm_flood_results.gpkg`, `population_points_flood.csv` and
+> `run_metadata.json` must exist in `outputs/` at the repository root (one level above
+> `dashboard/`). The first two are tracked with **Git LFS** — run `git lfs pull` after
+> cloning. Point `GAIA_DATA_DIR` at a different directory to read another run's results.
 
 ## Deploying to Render.com
 
 1. Push the repository to GitHub (including `dashboard/render.yaml`).
 2. Log in to [Render](https://render.com) and create a new **Web Service**.
-3. Connect your GitHub repository — Render auto-detects `render.yaml` and configures
-   the service automatically.
-4. Set the `GAIA_DATA_DIR` environment variable to `/opt/render/project/src/outputs`
-   (already included in `render.yaml`).
-5. Trigger a deploy. The build installs dependencies from `dashboard/requirements.txt`
-   and starts gunicorn.
+3. Connect the repository — Render auto-detects `render.yaml` and configures the service.
+4. Set `GAIA_DATA_DIR` to `/opt/render/project/src/outputs` (already in `render.yaml`).
+5. Trigger a deploy. The build installs `dashboard/requirements.txt` and starts gunicorn.
 
 ## Output files
 
 | File | Description |
 |------|-------------|
-| `outputs/adm2_flood_results.gpkg` | GeoPackage with 227 Ecuador ADM2 canton polygons. Contains total population (`pop_tot`), exposed population at each flood return period (`epop_10`–`epop_500`), the annual average affected population (`epop_ave`), and optionally poverty (`POVERTY_RA`, `epop_poverty`) and mean RWI (`rwi_ave`) columns. |
-| `outputs/population_points_flood.csv` | 372,065 population grid points with population count, longitude, latitude, Relative Wealth Index (`rwi`), and annual average affected population (`epop_ave`). Only points with `epop_ave > 0` are included. |
+| `outputs/adm_flood_results.gpkg` | Administrative unit polygons with total population (`pop_tot`), exposed population per return period (`epop_{rp}`), the annual average affected population (`epop_ave`), and — when the run had them — poverty (`poverty_rate`, `pop_poverty`, `epop_poverty`), social registry (`rs_coverage`, `pop_registered`, `epop_registered`) and mean RWI (`rwi_ave`) columns. |
+| `outputs/population_points_flood.csv` | Population grid points with population count, longitude, latitude, Relative Wealth Index (`rwi`, optional) and annual average affected population (`epop_ave`). Only points with `epop_ave > 0`. |
+| `outputs/run_metadata.json` | Study area, administrative level, return periods and which optional layers the run included. |
 
-These files are generated by the GAIA flood analysis pipeline (`run_floods_ecuador.py`).
-See [`outputs/README.md`](../outputs/README.md) for the full schema contract.
+These files are generated by `run_floods.py`. See [`outputs/README.md`](../outputs/README.md)
+for the full schema contract.

@@ -1,369 +1,428 @@
 /* ==========================================================================
-   GAIA 2.0 — WSF-inspired dark theme
-   Palette: bg #171A1F · text #FFFFFF · muted #9AA0A9 · accent #64ACBE
-   Typography: Space Grotesk (substitute for WSF's PP Mori)
+   GAIA 2.0 dashboard — IDB Group visual identity
+   --------------------------------------------------------------------------
+   Colour tokens, typography and spacing follow the IDB Group Brand Guidelines
+   (June 2026):
+     - Inter only; 120% leading on headings, 140% on body copy; flush left.
+     - IDB Group Blue #005CFF leads; secondary blues and grays support.
+     - Surfaces are white, Black-4 (#EBEDF7) or Blue-4 (#CFE1FF).
+     - Semantic red/yellow/green communicate state only, never as backgrounds.
+     - The IDB Group gradient is reserved for the logo symbol; it never appears
+       behind a chart or a map.
    ========================================================================== */
 
 :root {
-    --bg: #171A1F;
-    --bg-raised: #1E2229;
-    --bg-overlay: rgba(23, 26, 31, 0.92);
-    --border: #2E3238;
-    --fg: #FFFFFF;
-    --fg-muted: #9AA0A9;
-    --accent: #64ACBE;
-    --font: 'Space Grotesk', 'Segoe UI', system-ui, sans-serif;
+    /* Primary */
+    --idb-blue: #005CFF;
+    --idb-black: #141414;
+    --idb-white: #FFFFFF;
+
+    /* Secondary — blues */
+    --idb-blue-1: #2E79FF;
+    --idb-blue-2: #5C97FF;
+    --idb-blue-3: #89B4FF;
+    --idb-blue-4: #CFE1FF;
+
+    /* Secondary — neutrals */
+    --idb-black-1: #6A6B6F;
+    --idb-black-2: #95979C;
+    --idb-black-3: #C0C2CA;
+    --idb-black-4: #EBEDF7;
+
+    /* Semantic — state only */
+    --idb-error: #FC5D5D;
+    --idb-warning: #FFCB52;
+    --idb-success: #9BDE54;
+
+    --font: 'Inter', Aptos, -apple-system, 'Segoe UI', sans-serif;
+    --leading-heading: 1.2;
+    --leading-body: 1.4;
+    --radius: 6px;
+
+    --header-height: 64px;
+    --panel-width: 320px;
 }
+
+/* --------------------------------------------------------------------------
+   Base
+   -------------------------------------------------------------------------- */
 
 html, body {
-    background-color: var(--bg);
-    color: var(--fg);
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    background: var(--idb-white);
+    color: var(--idb-black);
     font-family: var(--font);
+    line-height: var(--leading-body);
+    -webkit-font-smoothing: antialiased;
 }
 
-/* --- Header ------------------------------------------------------------- */
+h1, h2, h3, h4, h5, h6 {
+    line-height: var(--leading-heading);
+    letter-spacing: 0;
+}
+
+/* --------------------------------------------------------------------------
+   Header
+   -------------------------------------------------------------------------- */
 
 .header-bar {
-    background-color: var(--bg);
-    border-bottom: 1px solid var(--border);
-    color: var(--fg);
-    padding: 0 24px;
-    height: 60px;
+    height: var(--header-height);
     display: flex;
-    align-items: baseline;
-    gap: 8px;
+    align-items: center;
+    gap: 16px;
+    padding: 0 24px;
+    background: var(--idb-white);
+    border-bottom: 1px solid var(--idb-black-3);
+}
+
+.header-logo {
+    height: 26px;          /* above the 20 px minimum for the primary lockup */
+    width: auto;
+    display: block;
+}
+
+.header-rule {
+    width: 1px;
+    height: 26px;
+    background: var(--idb-black-3);
 }
 
 .header-wordmark {
-    font-size: 1.5rem;
-    font-weight: 700;
-    letter-spacing: 0.12em;
-    align-self: center;
-}
-
-.header-version {
-    font-size: 0.9rem;
-    font-weight: 400;
-    color: var(--fg-muted);
-    align-self: center;
+    font-size: 18px;
+    font-weight: 900;      /* Inter Black */
+    line-height: var(--leading-heading);
+    color: var(--idb-black);
 }
 
 .header-subtitle {
-    margin-left: auto;
-    align-self: center;
-    font-size: 0.8rem;
-    font-weight: 500;
-    text-transform: uppercase;
-    letter-spacing: 0.16em;
-    color: var(--fg-muted);
+    font-size: 14px;
+    font-weight: 400;
+    color: var(--idb-black-1);
 }
 
-/* --- Left panel ---------------------------------------------------------- */
+.header-meta {
+    margin-left: auto;
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--idb-black-1);
+}
+
+/* --------------------------------------------------------------------------
+   Left control panel
+   -------------------------------------------------------------------------- */
 
 .left-panel {
-    width: 320px;
-    min-width: 320px;
-    margin-left: 0;
-    transition: margin-left 0.25s ease;
-    background-color: var(--bg);
-    border-right: 1px solid var(--border);
-    padding: 24px 20px;
+    width: var(--panel-width);
+    min-width: var(--panel-width);
+    height: 100%;
     overflow-y: auto;
-    height: calc(100vh - 60px);
+    padding: 24px;
+    background: var(--idb-black-4);
+    border-right: 1px solid var(--idb-black-3);
+    transition: margin-left 0.25s ease;
+}
+
+.left-panel.collapsed {
+    margin-left: calc(-1 * var(--panel-width));
 }
 
 .panel-title {
-    font-size: 1.7rem;
-    font-weight: 700;
-    letter-spacing: 0.02em;
-    margin-bottom: 10px;
-    color: var(--fg);
+    font-size: 24px;
+    font-weight: 900;
+    line-height: var(--leading-heading);
+    margin: 0 0 8px 0;
+    color: var(--idb-black);
 }
 
 .panel-description {
-    font-size: 0.85rem;
-    line-height: 1.5;
-    color: var(--fg-muted);
+    font-size: 13px;
+    font-weight: 400;
+    line-height: var(--leading-body);
+    color: var(--idb-black-1);
     margin-bottom: 16px;
 }
 
 .panel-divider {
-    border-color: var(--border);
+    border: 0;
+    border-top: 1px solid var(--idb-black-3);
+    margin: 20px 0 16px 0;
     opacity: 1;
-    margin: 16px 0;
 }
 
 .panel-section-title {
-    font-size: 0.72rem;
-    font-weight: 700;
+    font-size: 11px;
+    font-weight: 600;      /* Inter Semibold — supporting heading */
     text-transform: uppercase;
-    letter-spacing: 0.14em;
-    color: var(--fg);
-    margin-top: 18px;
-    margin-bottom: 10px;
+    letter-spacing: 0.06em;
+    color: var(--idb-black-1);
+    margin: 16px 0 8px 0;
 }
 
 .panel-footnote {
     display: block;
-    font-size: 0.72rem;
-    color: var(--fg-muted) !important;
-    margin-top: 10px;
+    font-size: 11px;
+    font-weight: 400;
+    line-height: var(--leading-body);
+    color: var(--idb-black-1);
+    margin-top: 8px;
 }
 
-/* --- WSF-style underlined text toggles ----------------------------------- */
+/* --------------------------------------------------------------------------
+   Segmented toggles (view / mode / palette)
+   -------------------------------------------------------------------------- */
 
-.wsf-toggle .form-check {
-    display: inline-block;
-    margin-right: 18px;
-    padding-left: 0;
+.idb-toggle {
+    display: flex;
+    gap: 4px;
+    background: var(--idb-white);
+    border: 1px solid var(--idb-black-3);
+    border-radius: 999px;
+    padding: 3px;
 }
 
-.wsf-toggle-input {
-    display: none;
+.idb-toggle .form-check {
+    flex: 1;
+    margin: 0;
+    padding: 0;
+    min-height: 0;
 }
 
-.wsf-toggle-label {
-    font-size: 0.82rem;
-    font-weight: 500;
-    text-transform: uppercase;
-    letter-spacing: 0.1em;
-    color: var(--fg-muted);
+.idb-toggle-input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.idb-toggle-label {
+    display: block;
+    width: 100%;
+    padding: 6px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    text-align: center;
+    color: var(--idb-black-1);
     cursor: pointer;
-    padding-bottom: 3px;
-    border-bottom: 1px solid transparent;
-    transition: color 0.15s ease, border-color 0.15s ease;
+    transition: background 0.15s ease, color 0.15s ease;
 }
 
-.wsf-toggle-label:hover {
-    color: var(--fg);
+.idb-toggle-label:hover {
+    color: var(--idb-black);
 }
 
-.wsf-toggle-label-checked {
-    color: var(--fg);
-    border-bottom: 1px solid var(--fg);
+.idb-toggle-label-checked {
+    background: var(--idb-blue);
+    color: var(--idb-white);
 }
 
-.wsf-toggle .form-check-input:disabled + .form-check-label {
-    color: #4A4F57;
+.idb-toggle .form-check-input:disabled + .idb-toggle-label,
+.idb-toggle-label.disabled {
+    opacity: 0.4;
     cursor: not-allowed;
-    text-decoration: line-through;
 }
 
-/* --- Standard radio list (univariate metrics) ---------------------------- */
+/* --------------------------------------------------------------------------
+   Radio list (univariate metric selector)
+   -------------------------------------------------------------------------- */
 
-.wsf-radio .form-check-label {
-    font-size: 0.85rem;
-    color: var(--fg-muted);
+.idb-radio .form-check {
+    padding: 4px 0 4px 26px;
+    margin: 0;
+}
+
+.idb-radio .form-check-input {
+    margin-left: -26px;
+    margin-top: 4px;
+    width: 15px;
+    height: 15px;
+    border: 1px solid var(--idb-black-2);
+    background-color: var(--idb-white);
+}
+
+.idb-radio .form-check-input:checked {
+    background-color: var(--idb-blue);
+    border-color: var(--idb-blue);
+}
+
+.idb-radio .form-check-input:focus {
+    box-shadow: 0 0 0 3px var(--idb-blue-4);
+    border-color: var(--idb-blue);
+}
+
+.idb-radio .form-check-label {
+    font-size: 13px;
+    font-weight: 400;
+    line-height: var(--leading-body);
+    color: var(--idb-black);
     cursor: pointer;
 }
 
-.wsf-radio .form-check-input {
-    background-color: var(--bg-raised);
-    border-color: var(--border);
+.idb-radio .form-check-input:disabled ~ .form-check-label {
+    color: var(--idb-black-2);
+    cursor: not-allowed;
 }
 
-.wsf-radio .form-check-input:checked {
-    background-color: var(--accent);
-    border-color: var(--accent);
+/* --------------------------------------------------------------------------
+   Dropdowns (react-select, restyled)
+   -------------------------------------------------------------------------- */
+
+.idb-dropdown .Select-control,
+.idb-dropdown .is-focused:not(.is-open) > .Select-control {
+    background: var(--idb-white);
+    border: 1px solid var(--idb-black-3);
+    border-radius: var(--radius);
+    box-shadow: none;
+    color: var(--idb-black);
+    font-size: 13px;
 }
 
-.wsf-radio .form-check-input:checked + .form-check-label {
-    color: var(--fg);
+.idb-dropdown.is-focused:not(.is-open) > .Select-control {
+    border-color: var(--idb-blue);
+    box-shadow: 0 0 0 3px var(--idb-blue-4);
 }
 
-/* --- Dropdowns -------------------------------------------------------------
-   Dash >= 3 renders dcc.Dropdown with .dash-dropdown-* classes;
-   older Dash 2.x used React-Select v1 (.Select-*). Both are styled. */
-
-/* Dash 3/4 dropdown */
-.wsf-dropdown .dash-dropdown-trigger,
-.wsf-dropdown.dash-dropdown,
-.wsf-dropdown .dash-dropdown-wrapper {
-    background-color: var(--bg-raised);
-    border-color: var(--border);
-    border-radius: 8px;
-    color: var(--fg);
-    font-size: 0.85rem;
+.idb-dropdown .Select-value-label,
+.idb-dropdown .Select-placeholder {
+    color: var(--idb-black) !important;
+    line-height: 34px;
 }
 
-.wsf-dropdown .dash-dropdown-value,
-.wsf-dropdown .dash-dropdown-value-item {
-    color: var(--fg) !important;
+.idb-dropdown .Select-menu-outer {
+    background: var(--idb-white);
+    border: 1px solid var(--idb-black-3);
+    border-radius: var(--radius);
+    margin-top: 4px;
+    box-shadow: 0 4px 16px rgba(20, 20, 20, 0.10);
+    overflow: hidden;
+    z-index: 20;
 }
 
-.wsf-dropdown .dash-dropdown-value.dash-dropdown-placeholder {
-    color: var(--fg-muted) !important;
+.idb-dropdown .VirtualizedSelectOption {
+    background: var(--idb-white);
+    color: var(--idb-black);
+    font-size: 13px;
+    padding: 8px 12px;
 }
 
-.wsf-dropdown .dash-dropdown-trigger-icon,
-.wsf-dropdown .dash-dropdown-clear {
-    color: var(--fg-muted);
+.idb-dropdown .VirtualizedSelectFocusedOption {
+    background: var(--idb-blue-4);
+    color: var(--idb-black);
 }
 
-.wsf-dropdown .dash-dropdown-search {
-    background-color: transparent;
-    color: var(--fg);
+.idb-dropdown .Select-arrow {
+    border-top-color: var(--idb-black-1);
 }
 
-/* Options menu may be portaled outside .wsf-dropdown — style globally */
-.dash-dropdown-content,
-.dash-dropdown-options {
-    background-color: var(--bg-raised);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    color: var(--fg);
-    font-size: 0.85rem;
-    z-index: 2000;
-}
-
-.dash-dropdown-option {
-    background-color: var(--bg-raised);
-    color: var(--fg-muted);
-}
-
-.dash-dropdown-option:hover,
-.dash-dropdown-option:focus,
-.dash-dropdown-option[aria-selected="true"],
-.dash-dropdown-option.selected {
-    background-color: var(--border);
-    color: var(--fg);
-}
-
-/* Legacy Dash 2.x (React-Select v1) */
-.wsf-dropdown .Select-control {
-    background-color: var(--bg-raised);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    color: var(--fg);
-}
-
-.wsf-dropdown .Select-value-label,
-.wsf-dropdown .Select-placeholder {
-    color: var(--fg) !important;
-    font-size: 0.85rem;
-}
-
-.wsf-dropdown .Select-menu-outer {
-    background-color: var(--bg-raised);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    color: var(--fg);
-    font-size: 0.85rem;
-    z-index: 2000;
-}
-
-.wsf-dropdown .Select-option {
-    background-color: var(--bg-raised);
-    color: var(--fg-muted);
-}
-
-.wsf-dropdown .Select-option.is-focused {
-    background-color: var(--border);
-    color: var(--fg);
-}
-
-.wsf-dropdown .Select-option.is-selected {
-    background-color: var(--bg);
-    color: var(--fg);
-}
-
-.wsf-dropdown .Select-arrow {
-    border-top-color: var(--fg-muted);
-}
-
-/* --- Range slider (rc-slider) --------------------------------------------- */
-
-.rc-slider-rail {
-    background-color: var(--border);
-}
-
-.rc-slider-track {
-    background-color: var(--accent);
-}
-
-.rc-slider-handle {
-    background-color: var(--fg);
-    border-color: var(--fg);
-}
-
-.rc-slider-mark-text {
-    color: var(--fg-muted);
-    font-size: 0.65rem;
-}
-
-/* --- Map container --------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+   Map area
+   -------------------------------------------------------------------------- */
 
 .map-container {
     position: relative;
     flex: 1;
-    background-color: var(--bg);
+    min-width: 0;
+    background: var(--idb-white);
 }
 
-/* --- Viewport counter overlay ---------------------------------------------- */
+.panel-collapse-btn {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    z-index: 10;
+    width: 32px;
+    height: 32px;
+    border: 1px solid var(--idb-black-3);
+    border-radius: 999px;
+    background: var(--idb-white);
+    color: var(--idb-black);
+    font-size: 12px;
+    line-height: 1;
+    cursor: pointer;
+    box-shadow: 0 2px 8px rgba(20, 20, 20, 0.12);
+}
+
+.panel-collapse-btn:hover {
+    background: var(--idb-blue);
+    border-color: var(--idb-blue);
+    color: var(--idb-white);
+}
+
+/* Viewport counter card */
 
 .viewport-counter {
     position: absolute;
-    top: 14px;
-    right: 14px;
-    z-index: 1000;
-    background: var(--bg-overlay);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 12px 18px;
-    text-align: center;
-    min-width: 170px;
-    pointer-events: none;
-    backdrop-filter: blur(4px);
+    top: 16px;
+    right: 16px;
+    z-index: 10;
+    min-width: 150px;
+    padding: 14px 16px;
+    background: var(--idb-white);
+    border: 1px solid var(--idb-black-3);
+    border-radius: var(--radius);
+    box-shadow: 0 2px 12px rgba(20, 20, 20, 0.10);
 }
 
 .viewport-counter-value {
-    font-size: 1.4rem;
-    font-weight: 700;
-    line-height: 1.2;
-    color: var(--fg);
+    font-size: 26px;
+    font-weight: 900;
+    line-height: var(--leading-heading);
+    color: var(--idb-blue);
 }
 
 .viewport-counter-value.muted {
-    color: #4A4F57;
+    color: var(--idb-black-2);
 }
 
 .viewport-counter-label {
-    font-size: 0.72rem;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--fg-muted);
+    font-size: 11px;
+    font-weight: 400;
+    line-height: var(--leading-body);
+    color: var(--idb-black-1);
 }
 
-/* --- Bivariate legend -------------------------------------------------------- */
+/* Bivariate legend card */
 
 .biv-legend-container {
     position: absolute;
-    bottom: 26px;
-    left: 14px;
-    z-index: 1000;
-    pointer-events: none;
+    bottom: 24px;
+    right: 16px;
+    z-index: 10;
 }
 
 .biv-legend {
-    display: flex;
-    align-items: flex-end;
-    gap: 8px;
-    background: var(--bg-overlay);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 14px;
-    backdrop-filter: blur(4px);
+    padding: 14px 16px;
+    background: var(--idb-white);
+    border: 1px solid var(--idb-black-3);
+    border-radius: var(--radius);
+    box-shadow: 0 2px 12px rgba(20, 20, 20, 0.10);
+}
+
+.biv-legend-y-label,
+.biv-legend-x-label {
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--idb-black-1);
 }
 
 .biv-legend-y-label {
     writing-mode: vertical-rl;
     transform: rotate(180deg);
-    font-size: 0.68rem;
-    font-weight: 500;
-    text-transform: uppercase;
-    letter-spacing: 0.1em;
-    color: var(--fg-muted);
-    margin-bottom: 34px;
+    margin-right: 8px;
+}
+
+.biv-legend-body {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.biv-legend {
+    display: flex;
+    align-items: flex-start;
 }
 
 .biv-legend-grid {
@@ -374,100 +433,132 @@ html, body {
 }
 
 .biv-legend-cell {
-    width: 26px;
-    height: 26px;
-    border-radius: 2px;
-}
-
-.biv-legend-x-label {
-    font-size: 0.68rem;
-    font-weight: 500;
-    text-transform: uppercase;
-    letter-spacing: 0.1em;
-    color: var(--fg-muted);
-    margin-top: 6px;
+    border-radius: 1px;
 }
 
 .biv-legend-nodata {
     display: flex;
     align-items: center;
     gap: 6px;
-    margin-top: 6px;
-    font-size: 0.65rem;
-    color: var(--fg-muted);
+    font-size: 10px;
+    color: var(--idb-black-1);
 }
 
 .biv-legend-nodata-chip {
-    display: inline-block;
     width: 12px;
     height: 12px;
-    border-radius: 2px;
-    background-color: #3A3F46;
+    border-radius: 1px;
+    background: var(--idb-black-3);
+    display: inline-block;
 }
 
-/* --- Detail panel -------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+   Detail panel
+   -------------------------------------------------------------------------- */
 
 .detail-panel {
-    border-top: 1px solid var(--border);
-    background-color: var(--bg-raised);
-    color: var(--fg);
+    border: 0;
+    border-top: 1px solid var(--idb-black-3);
+    border-radius: 0;
+    background: var(--idb-white);
 }
 
 .detail-title {
+    font-size: 14px;
+    font-weight: 600;
+    line-height: var(--leading-heading);
+    color: var(--idb-black);
+}
+
+.detail-panel table {
+    font-size: 13px;
+    color: var(--idb-black);
+    margin-bottom: 0;
+}
+
+.detail-panel thead th {
+    font-weight: 600;
+    font-size: 11px;
     text-transform: uppercase;
-    letter-spacing: 0.12em;
-    font-size: 0.8rem;
-    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: var(--idb-black-1);
+    background: var(--idb-black-4);
+    border-color: var(--idb-black-3);
 }
 
-.detail-panel .table {
-    color: var(--fg);
-    --bs-table-bg: transparent;
-    --bs-table-border-color: var(--border);
-    --bs-table-hover-color: var(--fg);
-    --bs-table-hover-bg: rgba(255, 255, 255, 0.04);
-    font-size: 0.82rem;
+.detail-panel td {
+    border-color: var(--idb-black-3);
 }
 
-/* --- Scrollbars ------------------------------------------------------------------ */
+.detail-metric {
+    font-weight: 600;
+}
+
+/* Buttons */
+
+.btn-idb {
+    background: var(--idb-blue);
+    border: 1px solid var(--idb-blue);
+    border-radius: 999px;
+    color: var(--idb-white);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 5px 16px;
+}
+
+.btn-idb:hover,
+.btn-idb:focus {
+    background: var(--idb-blue-1);
+    border-color: var(--idb-blue-1);
+    color: var(--idb-white);
+}
+
+/* --------------------------------------------------------------------------
+   Range slider (RWI filter)
+   -------------------------------------------------------------------------- */
+
+.rc-slider-track {
+    background-color: var(--idb-blue);
+}
+
+.rc-slider-rail {
+    background-color: var(--idb-black-3);
+}
+
+.rc-slider-handle {
+    border-color: var(--idb-blue);
+    background-color: var(--idb-white);
+    opacity: 1;
+}
+
+.rc-slider-handle:hover,
+.rc-slider-handle:focus {
+    border-color: var(--idb-blue);
+    box-shadow: 0 0 0 4px var(--idb-blue-4);
+}
+
+.rc-slider-mark-text {
+    font-size: 10px;
+    color: var(--idb-black-1);
+}
+
+.rc-slider-mark-text-active {
+    color: var(--idb-black);
+}
+
+/* --------------------------------------------------------------------------
+   Scrollbars
+   -------------------------------------------------------------------------- */
 
 .left-panel::-webkit-scrollbar {
     width: 8px;
 }
 
-.left-panel::-webkit-scrollbar-track {
-    background: var(--bg);
-}
-
 .left-panel::-webkit-scrollbar-thumb {
-    background: var(--border);
+    background: var(--idb-black-3);
     border-radius: 4px;
 }
 
-/* --- Collapsible left panel ------------------------------------------------ */
-
-.left-panel.collapsed {
-    margin-left: -320px;
-}
-
-.panel-collapse-btn {
-    position: absolute;
-    top: 14px;
-    left: 14px;
-    z-index: 1001;
-    width: 36px;
-    height: 36px;
-    border-radius: 50%;
-    background: var(--bg-overlay);
-    border: 1px solid var(--border);
-    color: var(--fg);
-    font-size: 0.7rem;
-    line-height: 1;
-    cursor: pointer;
-    backdrop-filter: blur(4px);
-    transition: background 0.15s ease;
-}
-
-.panel-collapse-btn:hover {
-    background: var(--border);
+.left-panel::-webkit-scrollbar-track {
+    background: transparent;
 }

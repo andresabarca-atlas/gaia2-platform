@@ -1,13 +1,70 @@
 # GAIA 2.0 — Configuration
-# Edit paths to match your local data layout before running.
+# ============================================================================
+# Every path is relative to the directory the pipeline is run from.
+#
+# Optional inputs (rwi, socioeconomic.*) are SKIPPED when their path is absent,
+# null or blank — the run continues without the metrics they feed. An optional
+# input that IS configured but cannot be read is an ERROR, reported by the
+# preflight check before any computation starts.
+# ============================================================================
+
+project:
+  name:   "Peru"        # study-area label used in outputs and dashboard titles
+  hazard: "Flood"
 
 parameters:
-  flood_threshold: 0.1        # minimum flood depth (m) to consider a point exposed
-  # return periods are auto-detected from the RP_* subfolders in flood_maps_dir
+  admin_level:     2     # GADM administrative level to aggregate to (default: 2)
+  flood_threshold: 0.1   # minimum flood depth (m) for a point to count as exposed
+  chunk_size:      1000000  # points per spatial query; lower it on constrained machines
 
 paths:
-  boundaries:         "data/raw/gadm41_ECU_2.shp"
-  population_raster:  "data/raw/ecu_pop_2025_CN_100m_R2025A_v1.tif"
-  rwi:                "data/raw/ecu_relative_wealth_index.csv"
-  flood_maps_dir:     "data/raw/Flood"   # expects subfolders RP_10, RP_20, etc.
-  output_dir:         "outputs"
+  # --- Required -------------------------------------------------------------
+  # Administrative boundaries: the GADM country GeoPackage, containing every
+  # level as a layer (ADM_ADM_0 … ADM_ADM_5). The layer for `admin_level` above
+  # is selected automatically; set `boundaries_layer` to override.
+  boundaries:        "data/raw/gadm41_PER.gpkg"
+  boundaries_layer:  null
+
+  population_raster: "data/raw/per_pop_2025_CN_100m_R2025A_v1.tif"
+
+  # One subfolder per return period, named RP10 / RP_10, RP100 / RP_100, …
+  # (1–1000 years). Each must contain exactly one GeoTIFF of flood depth in metres.
+  flood_maps_dir:    "data/raw/Flood"
+
+  output_dir:        "outputs"
+
+  # --- Optional -------------------------------------------------------------
+  # Relative Wealth Index (Meta Data for Good). CSV with latitude, longitude, rwi.
+  # Set to null to run without it: rwi_ave and the point-level wealth filter are
+  # then omitted and every other metric is still produced.
+  rwi:               "data/raw/per_relative_wealth_index.csv"
+
+# ---------------------------------------------------------------------------
+# Optional ADM-level socioeconomic layers
+# ---------------------------------------------------------------------------
+# Both are joined spatially by default, because national statistical layers
+# rarely share an identifier with GADM (GADM's CC_2 is empty for many
+# countries). Set join.method to `attribute` and supply join.source_field /
+# join.boundary_field where a shared key does exist.
+#
+# Field names must match the source exactly. Shapefiles truncate attribute
+# names to 10 characters — POVERTY_RATE_TOT is stored as POVERTY__1, and
+# RS_PERSONAS as RS_PERSONA. The preflight check prints the value range of
+# whichever field is selected, so a wrong column shows up immediately.
+socioeconomic:
+
+  poverty:
+    path:       "data/raw/Poverty_data/per_pov_2.shp"
+    rate_field: "POVERTY__1"     # = POVERTY_RATE_TOT (consolidated poverty / NBI rate)
+    rate_units: percent          # `percent` (0–100) or `fraction` (0–1)
+    label:      "Poverty rate"
+    join:
+      method: spatial
+
+  social_registry:
+    path:             "data/raw/Registros_sociales/per_rs_2.shp"
+    persons_field:    "RS_PERSONA"   # = RS_PERSONAS (registered persons)
+    population_field: "POP_TOT"      # total population, the coverage denominator
+    label:            "Social registry coverage"
+    join:
+      method: spatial
